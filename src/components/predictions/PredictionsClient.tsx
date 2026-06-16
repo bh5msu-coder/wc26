@@ -79,7 +79,7 @@ export function PredictionsClient({
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <div className="text-[11px] font-extrabold uppercase tracking-[0.22em]" style={{ color: "var(--faint)" }}>Monte Carlo · from the {stageLabel.toLowerCase()}</div>
-          <h1 className="display" style={{ fontSize: 30 }}>Predictions</h1>
+          <h1 className="display" style={{ fontSize: 30 }}>Odds</h1>
         </div>
         <div className="flex items-center gap-2">
           <Chip tone="muted"><Icon name="dice" size={13} /> {result.runs.toLocaleString()} simulations</Chip>
