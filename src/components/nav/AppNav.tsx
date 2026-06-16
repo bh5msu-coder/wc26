@@ -14,7 +14,7 @@ const ITEMS: NavItem[] = [
   { seg: "teams", label: "Teams", icon: "users" },
   { seg: "fixtures", label: "Fixtures", icon: "calendar" },
   { seg: "bracket", label: "Bracket", icon: "ko" },
-  { seg: "predictions", label: "Predictions", icon: "dice" },
+  { seg: "predictions", label: "Odds", icon: "dice" },
   { seg: "scoring", label: "Scoring", icon: "info" },
 ];
 
@@ -33,6 +33,12 @@ export function AppNav({
     const href = seg ? `${base}/${seg}` : base;
     return seg ? pathname.startsWith(href) : pathname === base;
   };
+
+  const PRIMARY_SEGS = ["", "fixtures", "draft", "squad"];
+  const primary = PRIMARY_SEGS.map((s) => ITEMS.find((i) => i.seg === s)!);
+  const more = ITEMS.filter((i) => !PRIMARY_SEGS.includes(i.seg));
+  const moreActive = more.some((i) => isActive(i.seg));
+  const [moreOpen, setMoreOpen] = React.useState(false);
 
   return (
     <div className="min-h-screen md:flex">
@@ -101,33 +107,79 @@ export function AppNav({
           <Avatar name={you.name} color={you.color} size={32} />
         </header>
 
-        <main className="mx-auto w-full max-w-app flex-1 px-4 pb-36 pt-5 md:px-8 md:pt-8 md:pb-12 lg:px-12 lg:pt-10">
+        <main className="mx-auto w-full max-w-app flex-1 px-4 pb-28 pt-5 md:px-8 md:pt-8 md:pb-12 lg:px-12 lg:pt-10">
           {children}
         </main>
 
-        {/* Mobile bottom tab bar — two rows of four so it isn't cramped */}
+        {/* Mobile bottom tab bar — 5 primary destinations; the rest live in "More" */}
         <nav
-          className="fixed inset-x-0 bottom-0 z-30 flex flex-col border-t pb-5 pt-1.5 backdrop-blur md:hidden"
+          className="fixed inset-x-0 bottom-0 z-30 flex items-stretch border-t pb-5 pt-1.5 backdrop-blur md:hidden"
           style={{ borderColor: "var(--line)", background: "rgba(10,14,21,0.86)" }}
         >
-          {[ITEMS.slice(0, 4), ITEMS.slice(4)].map((row, ri) => (
-            <div key={ri} className="flex items-start justify-around px-1.5 py-1.5">
-              {row.map((it) => {
-                const active = isActive(it.seg);
-                return (
-                  <Link
-                    key={it.seg}
-                    href={it.seg ? `${base}/${it.seg}` : base}
-                    className="flex flex-1 flex-col items-center gap-1 py-0.5"
-                  >
-                    <Icon name={it.icon} size={22} color={active ? "var(--accent)" : "var(--faint)"} strokeWidth={active ? 2.1 : 1.7} />
-                    <span className="text-[11px] font-bold" style={{ color: active ? "var(--text)" : "var(--faint)" }}>{it.label}</span>
-                  </Link>
-                );
-              })}
-            </div>
-          ))}
+          {primary.map((it) => {
+            const active = isActive(it.seg);
+            return (
+              <Link
+                key={it.seg}
+                href={it.seg ? `${base}/${it.seg}` : base}
+                onClick={() => setMoreOpen(false)}
+                className="flex flex-1 flex-col items-center gap-1 py-1"
+              >
+                <Icon name={it.icon} size={22} color={active ? "var(--accent)" : "var(--faint)"} strokeWidth={active ? 2.1 : 1.7} />
+                <span className="text-[11px] font-bold" style={{ color: active ? "var(--text)" : "var(--faint)" }}>{it.label}</span>
+              </Link>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setMoreOpen((v) => !v)}
+            aria-expanded={moreOpen}
+            aria-label="More sections"
+            className="flex flex-1 flex-col items-center gap-1 py-1"
+          >
+            <Icon name="grid" size={22} color={moreOpen || moreActive ? "var(--accent)" : "var(--faint)"} strokeWidth={moreOpen || moreActive ? 2.1 : 1.7} />
+            <span className="text-[11px] font-bold" style={{ color: moreOpen || moreActive ? "var(--text)" : "var(--faint)" }}>More</span>
+          </button>
         </nav>
+
+        {/* Mobile "More" sheet */}
+        {moreOpen && (
+          <div className="fixed inset-0 z-40 md:hidden" onClick={() => setMoreOpen(false)}>
+            <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.5)" }} />
+            <div
+              className="absolute inset-x-0 bottom-0 rounded-t-[20px] border-t p-3 pb-8"
+              style={{ borderColor: "var(--line-strong)", background: "var(--surface)" }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="mx-auto mb-3 h-1 w-10 rounded-full" style={{ background: "var(--line-strong)" }} />
+              <div className="grid grid-cols-2 gap-2">
+                {more.map((it) => {
+                  const active = isActive(it.seg);
+                  return (
+                    <Link
+                      key={it.seg}
+                      href={it.seg ? `${base}/${it.seg}` : base}
+                      onClick={() => setMoreOpen(false)}
+                      className="flex items-center gap-3 rounded-[12px] px-3 py-3"
+                      style={{ background: active ? "var(--surface-2)" : "var(--chip-bg)", border: `1px solid ${active ? "var(--line-strong)" : "var(--line)"}` }}
+                    >
+                      <Icon name={it.icon} size={20} color={active ? "var(--accent)" : "var(--faint)"} strokeWidth={active ? 2.1 : 1.7} />
+                      <span className="text-[14px] font-bold">{it.label}</span>
+                    </Link>
+                  );
+                })}
+              </div>
+              <Link
+                href="/api/auth/signout"
+                onClick={() => setMoreOpen(false)}
+                className="mt-2 flex items-center justify-center gap-2 rounded-[12px] px-3 py-3"
+                style={{ background: "var(--chip-bg)", border: "1px solid var(--line)", color: "var(--dim)" }}
+              >
+                <Icon name="logout" size={18} color="var(--dim)" /> <span className="text-[14px] font-bold">Sign out</span>
+              </Link>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

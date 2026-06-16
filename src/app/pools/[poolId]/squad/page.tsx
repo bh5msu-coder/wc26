@@ -38,7 +38,7 @@ function NationLine({ n, weights }: { n: RosterNation; weights: PoolView["weight
           {bits.join(" · ") || "No points yet"}
         </div>
       </div>
-      <div className="display" style={{ fontSize: 24 }}>{n.points}</div>
+      <div className="display text-right" style={{ fontSize: 24, width: 36, fontVariantNumeric: "tabular-nums" }}>{n.points}</div>
     </div>
   );
 }
@@ -62,7 +62,7 @@ function SquadCard({ manager, nations, weights, total, alive }: {
           </div>
           <div className="text-[11.5px]" style={{ color: "var(--faint)" }}>{alive} alive · {nations.length} drafted</div>
         </div>
-        <div className="display" style={{ fontSize: 30 }}>{total}</div>
+        <div className="display text-right" style={{ fontSize: 30, minWidth: 40, fontVariantNumeric: "tabular-nums" }}>{total}</div>
       </div>
       <div>
         {nations.map((n) => <NationLine key={n.code} n={n} weights={weights} />)}

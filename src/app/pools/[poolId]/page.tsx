@@ -24,11 +24,11 @@ export default async function TablePage({ params }: { params: { poolId: string }
     <div className="flex flex-col gap-6">
       {/* page header */}
       <div className="flex items-center justify-between">
-        <div>
+        <div className="hidden md:block">
           <div className="text-[11px] font-extrabold uppercase tracking-[0.22em]" style={{ color: "var(--faint)" }}>The Table</div>
           <h1 className="display" style={{ fontSize: 30 }}>{pool.name}</h1>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="ml-auto flex items-center gap-3">
           {isCommissioner && <SyncButton poolId={pool.id} />}
           <Chip tone="live" style={{ padding: "6px 11px", fontSize: 12 }}>
             <LiveDot /> {pool.stageLabel}

@@ -56,35 +56,32 @@ export function HeroCard({ pool, liveScore }: { pool: PoolView; liveScore?: stri
 export function StandingRowItem({ row, leader }: { row: StandingRow; leader: number }) {
   const me = row.manager.isYou;
   const gap = leader - row.total;
+  const secondary = row.rank === 1 ? "leads" : `−${gap}`;
   return (
     <div
       className="flex items-center gap-3"
       style={{
-        padding: "11px 13px", borderRadius: 12,
+        padding: "10px 12px", borderRadius: 12,
         background: me ? "rgba(198,255,58,0.08)" : "transparent",
         border: `1px solid ${me ? "rgba(198,255,58,0.28)" : "transparent"}`,
       }}
     >
-      <div className="w-6 text-center display" style={{ fontSize: 20, color: row.rank === 1 ? "var(--accent)" : "var(--faint)" }}>{row.rank}</div>
-      <Avatar name={row.manager.name} color={row.manager.color} size={36} />
+      <div className="w-5 text-center display" style={{ fontSize: 18, color: row.rank === 1 ? "var(--accent)" : "var(--faint)" }}>{row.rank}</div>
+      <Avatar name={row.manager.name} color={row.manager.color} size={34} />
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
-          <span className="text-[15px] font-bold">{row.manager.name}</span>
-          {row.alive > 0 && (
-            <span className="inline-flex items-center gap-1 text-[11px] font-bold" style={{ color: "var(--dim)" }}>
-              <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ background: "var(--pos)" }} />
-              {row.alive} alive
-            </span>
-          )}
+        <div className="truncate text-[15px] font-bold">
+          {row.manager.name}{me && <span style={{ color: "var(--dim)", fontWeight: 600 }}> · you</span>}
         </div>
-        <div className="mt-0.5 flex items-center gap-2">
-          <div className="h-1.5 flex-1 overflow-hidden rounded-full" style={{ background: "var(--chip-bg)" }}>
-            <div className="h-full rounded-full" style={{ width: `${leader > 0 ? Math.max(2, (row.total / leader) * 100) : 0}%`, background: me ? "var(--accent)" : row.rank === 1 ? "var(--gold)" : "var(--accent-2)" }} />
-          </div>
-          <span className="text-[10.5px] font-semibold" style={{ color: "var(--faint)" }}>{row.rank === 1 ? "Leads" : `−${gap}`}</span>
+        <div className="mt-0.5 text-[11.5px] font-semibold" style={{ color: "var(--faint)" }}>
+          {row.alive} alive · {secondary}
         </div>
       </div>
-      <div className="display" style={{ fontSize: 26 }}>{row.total}</div>
+      <div
+        className="display text-right"
+        style={{ fontSize: 24, width: 44, fontVariantNumeric: "tabular-nums", color: me ? "var(--accent)" : "var(--text)" }}
+      >
+        {row.total}
+      </div>
     </div>
   );
 }
