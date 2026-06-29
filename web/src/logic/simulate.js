@@ -178,7 +178,7 @@ function assignThirds(thirdSlotsGroups, thirds) {
 }
 
 /** Resolve the 16 R32 pairings for this run from group winners/runners-up/best-thirds. */
-function fillR32(bracket, winners, runners, thirds) {
+export function fillR32(bracket, winners, runners, thirds) {
   const thirdSlotGroups = bracket.r32.filter((m) => m.away.seed === "T").map((m) => m.home.group);
   const assigned = assignThirds(thirdSlotGroups, thirds);
   let t = 0;

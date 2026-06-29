@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   makeRng, poisson, sigmoid, percentileOfSorted,
   simulateMatch, simulateGroupMatch, knockoutSidePoints, pairKey,
-  simulateTournament, simulate,
+  simulateTournament, simulate, fillR32,
 } from "../src/logic/simulate.js";
 import bracket from "../data/bracket.json";
 
@@ -98,17 +98,31 @@ describe("tournament", () => {
     expect(Object.keys(run.reachedFinal)).toContain(run.champion);
     expect(Object.keys(run.addedByOwner).every((id) => ["m1", "m2", "m3"].includes(id))).toBe(true);
   });
-  it("no team meets a side from its own group in the simulated R32", () => {
-    // Run many tournaments; the bracket fill must never pit same-group teams in R32.
-    const { nations, groups } = buildField();
-    const groupOf = (c) => nations[c].group;
-    const input = { ...baseInput({ field: { nations, groups } }), scale: 40 };
-    // Re-derive R32 indirectly: a same-group R32 clash would surface as a team
-    // credited a KO win against its own group-mate — instead assert via reachedSf sanity.
-    const run = simulateTournament(input, makeRng(7));
-    // 16 distinct R16 advancers implies a valid 32-team bracket with no byes.
-    expect(new Set(Object.keys(run.reachedSf)).size).toBe(4);
-    expect(groupOf).toBeTypeOf("function");
+  it("fillR32 never pits two teams from the same group against each other", () => {
+    // Winners/runners-up are keyed by group letter; best-thirds get assigned to slots.
+    // Encode each team's group in its code so we can check every R32 pairing.
+    const winners = {}, runners = {};
+    for (const g of GROUP_LETTERS) { winners[g] = `${g}-W`; runners[g] = `${g}-R`; }
+    const groupOf = (code) => code.split("-")[0];
+    // Try several different advancing-thirds sets (which groups' thirds qualify varies).
+    const thirdSets = [
+      ["A", "B", "C", "D", "E", "F", "G", "H"],
+      ["A", "C", "E", "G", "I", "J", "K", "L"],
+      ["B", "D", "F", "H", "I", "J", "K", "L"],
+    ];
+    for (const set of thirdSets) {
+      const thirds = set.map((g) => ({ code: `${g}-T`, group: g }));
+      const pairs = fillR32(bracket, winners, runners, thirds);
+      expect(pairs).toHaveLength(16);
+      for (const [home, away] of pairs) {
+        expect(home).toBeTruthy();
+        expect(away).toBeTruthy();
+        expect(groupOf(home)).not.toBe(groupOf(away)); // no same-group R32 tie
+      }
+      // Every advancing third is placed exactly once.
+      const placed = pairs.flat().filter((c) => c.endsWith("-T"));
+      expect(new Set(placed).size).toBe(8);
+    }
   });
 });
 
