@@ -112,14 +112,19 @@ export function createSync({ getShared, applyShared, onStatus }) {
   async function flush() {
     if (!poolId || !queued) return;
     queued = false;
+    const prev = lastUpdatedAt;
+    const updated_at = new Date().toISOString();
+    // Claim our own version BEFORE the round-trip. The realtime UPDATE echo for this
+    // write carries the same updated_at, so subscribe() recognizes it as ours and
+    // skips re-applying it (which would tear down the view mid-edit). Roll back on failure.
+    lastUpdatedAt = updated_at;
     try {
       const c = await getClient();
-      const updated_at = new Date().toISOString();
       const { error } = await c.from(TABLE).update({ shared: getShared(), updated_at }).eq("id", poolId);
       if (error) throw new Error(error.message);
-      lastUpdatedAt = updated_at;
       set({ state: "synced", poolId, at: Date.now() });
     } catch {
+      lastUpdatedAt = prev; // un-claim so a later genuine update isn't mistaken for ours
       queued = true; // keep it queued; retry on next focus/online
       set({ state: "offline", poolId });
     }

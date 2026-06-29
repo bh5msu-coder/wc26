@@ -45,18 +45,58 @@ export function ownerByCode(picks) {
   return m;
 }
 
-/** Build the Monte-Carlo SimInput from live strengths + ownership + standings. */
+/** Winner side of an entered score ("home" | "away" | null for a genuine draw). */
+function enteredWinner(hs, as, shootoutWinner) {
+  if (hs > as) return "home";
+  if (as > hs) return "away";
+  return shootoutWinner === "home" || shootoutWinner === "away" ? shootoutWinner : null;
+}
+
+/**
+ * Build the Monte-Carlo SimInput from live strengths + ownership + standings.
+ * Matches already entered become "locked" so the simulator treats them as fact (and
+ * does NOT re-credit their points — those are already in each manager's baseTotal),
+ * simulating only the unplayed remainder of the tournament.
+ */
 export function buildSimInput(state, derived, { runs, seed }) {
+  const { nations: nationData, players, pool, schedule, bracket } = state.data;
   const owner = ownerByCode(derived.picks);
+
   const nations = {};
-  for (const [code, rec] of Object.entries(derived.byCode)) {
-    nations[code] = { code, strength: rec.strength, ownerId: owner[code] || null };
+  const groups = {};
+  for (const n of nationData) {
+    const rec = derived.byCode[n.code];
+    nations[n.code] = { code: n.code, strength: rec.strength, ownerId: owner[n.code] || null, group: n.group };
+    (groups[n.group] = groups[n.group] || []).push(n.code);
   }
-  const managers = state.data.players.map((p) => {
+
+  // Split entered results into already-played group vs knockout matches (keyed by the
+  // unordered pair so the simulator can look them up regardless of home/away order).
+  const lockedGroup = {}, lockedKO = {};
+  for (const f of schedule) {
+    const sc = state.results[f.id];
+    if (!sc || f.home === "TBD" || f.away === "TBD") continue;
+    if (!Number.isInteger(sc.hs) || !Number.isInteger(sc.as)) continue;
+    const key = f.home < f.away ? f.home + "|" + f.away : f.away + "|" + f.home;
+    if (f.stage === "Group") {
+      lockedGroup[key] = { [f.home]: sc.hs, [f.away]: sc.as };
+    } else {
+      const side = enteredWinner(sc.hs, sc.as, sc.shootoutWinner);
+      const winner = side === "home" ? f.home : side === "away" ? f.away : f.home; // KO always resolves
+      lockedKO[key] = { winner, [f.home]: sc.hs, [f.away]: sc.as };
+    }
+  }
+
+  const managers = players.map((p) => {
     const row = derived.standings.find((r) => r.id === p.id);
     return { membershipId: p.id, baseTotal: row ? row.total : 0 };
   });
-  return { nations, bracket: state.data.bracket, weights: derived.weights, managers, runs, seed };
+
+  return {
+    nations, groups, bracket, weights: derived.weights, managers,
+    lockedGroup, lockedKO,
+    runs, seed, strengthScale: pool.sim?.strengthScale,
+  };
 }
 
 /** Fixtures whose kickoff day equals `now`'s day (in venue tz-agnostic UTC date). */

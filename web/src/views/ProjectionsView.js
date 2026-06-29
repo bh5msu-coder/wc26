@@ -20,7 +20,7 @@ export function renderProjections(ctx) {
 
   const runBtn = el("button", { class: "btn primary block", on: { click: run } }, "Run 10,000 simulations");
   controls.append(
-    el("div", { class: "muted", style: { fontSize: "13px", marginBottom: "10px" } }, "Plays the rest of the tournament forward thousands of times from the live bracket, using each nation's current strength. Re-run after entering results to watch the odds tighten."),
+    el("div", { class: "muted", style: { fontSize: "13px", marginBottom: "10px" } }, "Plays the rest of the tournament forward thousands of times — every group from where it stands now, then the full Round-of-32 knockout bracket. Each nation's odds come from its strength (FIFA rating + expert adjustment + live form). Already-entered results are locked in; re-run as more come in to watch the odds tighten."),
     runBtn,
   );
 
@@ -76,6 +76,35 @@ export function renderProjections(ctx) {
       ));
     });
     results.appendChild(card);
+
+    // Title contenders — the full-field sim gives every nation real odds now.
+    const nationsById = new Map(state.data.nations.map((n) => [n.code, n]));
+    const contenders = (result.nations || [])
+      .filter((n) => n.champProb > 0)
+      .sort((a, b) => b.champProb - a.champProb)
+      .slice(0, 10);
+    if (contenders.length) {
+      const nc = el("div", { class: "card", style: { marginTop: "12px" } },
+        el("div", { class: "spread", style: { marginBottom: "8px" } },
+          el("div", { style: { fontWeight: 800 } }, "Title contenders"),
+          el("div", { class: "muted", style: { fontSize: "11px" } }, "champion · final · last-4")));
+      const maxChamp = contenders[0].champProb || 1;
+      contenders.forEach((n) => {
+        const nat = nationsById.get(n.code);
+        nc.appendChild(el("div", { class: "projrow" },
+          el("div", { class: "spread", style: { alignItems: "center" } },
+            el("div", { class: "row", style: { gap: "8px" } },
+              el("span", { style: { fontWeight: 800, minWidth: "44px" } }, nat ? nat.code : n.code),
+              el("span", { class: "muted", style: { fontSize: "12px" } }, nat ? nat.name : "")),
+            el("div", { class: "row", style: { gap: "10px", fontSize: "12px" } },
+              el("span", { class: "num", style: { fontWeight: 800, color: "var(--coral-deep)" } }, pct(n.champProb, 1)),
+              el("span", { class: "muted" }, pct(n.finalProb)),
+              el("span", { class: "muted" }, pct(n.sfProb)))),
+          bar(n.champProb / maxChamp, (nat && nat.colors && nat.colors[0]) || "var(--coral)"),
+        ));
+      });
+      results.appendChild(nc);
+    }
   }
 
   // restore last stamp label

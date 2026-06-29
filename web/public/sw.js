@@ -6,7 +6,9 @@ const SHELL = ["./", "./index.html", "./manifest.webmanifest", "./favicon.svg", 
 self.addEventListener("install", (e) => {
   e.waitUntil((async () => {
     const c = await caches.open(CACHE);
-    await c.addAll(SHELL).catch(() => {}); // precache the static shell; hashed assets cache on first fetch
+    // Cache shell entries individually: addAll() is atomic, so one 404/renamed path
+    // would discard the entire precache (including index.html, breaking offline launch).
+    await Promise.all(SHELL.map((u) => c.add(u).catch(() => {}))); // hashed assets cache on first fetch
     await self.skipWaiting();
   })());
 });

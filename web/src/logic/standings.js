@@ -6,7 +6,7 @@ import { points } from "./scoring.js";
 export function buildStandings(nationRecords, players, picks, weights, { scope = "all" } = {}) {
   const byManager = {};
   for (const p of players) {
-    byManager[p.id] = { id: p.id, name: p.name, color: p.color, isYou: !!p.isYou, total: 0, alive: 0, nations: [] };
+    byManager[p.id] = { id: p.id, name: p.name, color: p.color, total: 0, alive: 0, nations: [] };
   }
   for (const pick of picks) {
     const rec = nationRecords[pick.code];

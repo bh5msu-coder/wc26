@@ -1,7 +1,11 @@
 // Formatting + small animation helpers.
 
+// True when motion should be reduced — honors BOTH the OS setting and the in-app
+// toggle (which sets <html data-motion="reduced">). Without the in-app half, the
+// JS-driven animations (countUp, confetti) would ignore the app's own "Reduce motion".
 export const prefersReducedMotion = () =>
-  window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  (typeof document !== "undefined" && document.documentElement.dataset.motion === "reduced") ||
+  (typeof window !== "undefined" && window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 
 export function money(n, currency = "USD") {
   try { return new Intl.NumberFormat("en-US", { style: "currency", currency, maximumFractionDigits: 0 }).format(n); }

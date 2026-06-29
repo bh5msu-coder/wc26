@@ -1,14 +1,23 @@
 {
-  "note": "Projected knockout topology used by the Monte-Carlo projection (QF -> SF -> Final). Edit as the real bracket fills in. fromHome/fromAway are indices into the previous round.",
-  "quarterfinals": [
-    { "id": "qf1", "home": "ARG", "away": "NED" },
-    { "id": "qf2", "home": "ESP", "away": "BRA" },
-    { "id": "qf3", "home": "FRA", "away": "ENG" },
-    { "id": "qf4", "home": "POR", "away": "MAR" }
+  "note": "Projected knockout topology for the 48-team format, consumed by the Monte-Carlo projection. Each run simulates the group stage, derives the 12 winners / 12 runners-up / 8 best third-placed teams, then fills these R32 slots and plays R32->R16->QF->SF->Final. Slot refs: {seed:'W'|'R', group} = that group's winner/runner-up; {seed:'T'} = a best-third (assigned at run time so no team meets a side from its own group, thirds always face a winner, and winners never meet winners in R32 — the confirmed FIFA 2026 rules). R16/QF/SF pair adjacent winners of the previous round (r16 i = r32 2i & 2i+1, and so on); the final is the two SF winners.",
+  "format": { "advancePerGroup": 2, "bestThirds": 8 },
+  "r32": [
+    { "id": "r32-1",  "home": { "seed": "W", "group": "A" }, "away": { "seed": "T" } },
+    { "id": "r32-2",  "home": { "seed": "W", "group": "B" }, "away": { "seed": "T" } },
+    { "id": "r32-3",  "home": { "seed": "W", "group": "C" }, "away": { "seed": "T" } },
+    { "id": "r32-4",  "home": { "seed": "W", "group": "D" }, "away": { "seed": "T" } },
+    { "id": "r32-5",  "home": { "seed": "W", "group": "E" }, "away": { "seed": "T" } },
+    { "id": "r32-6",  "home": { "seed": "W", "group": "F" }, "away": { "seed": "T" } },
+    { "id": "r32-7",  "home": { "seed": "W", "group": "G" }, "away": { "seed": "T" } },
+    { "id": "r32-8",  "home": { "seed": "W", "group": "H" }, "away": { "seed": "T" } },
+    { "id": "r32-9",  "home": { "seed": "W", "group": "I" }, "away": { "seed": "R", "group": "A" } },
+    { "id": "r32-10", "home": { "seed": "W", "group": "J" }, "away": { "seed": "R", "group": "B" } },
+    { "id": "r32-11", "home": { "seed": "W", "group": "K" }, "away": { "seed": "R", "group": "C" } },
+    { "id": "r32-12", "home": { "seed": "W", "group": "L" }, "away": { "seed": "R", "group": "D" } },
+    { "id": "r32-13", "home": { "seed": "R", "group": "E" }, "away": { "seed": "R", "group": "J" } },
+    { "id": "r32-14", "home": { "seed": "R", "group": "F" }, "away": { "seed": "R", "group": "I" } },
+    { "id": "r32-15", "home": { "seed": "R", "group": "G" }, "away": { "seed": "R", "group": "L" } },
+    { "id": "r32-16", "home": { "seed": "R", "group": "H" }, "away": { "seed": "R", "group": "K" } }
   ],
-  "semifinals": [
-    { "id": "sf1", "fromHome": 0, "fromAway": 1 },
-    { "id": "sf2", "fromHome": 2, "fromAway": 3 }
-  ],
-  "final": { "id": "final", "fromHome": 0, "fromAway": 1 }
+  "rounds": ["r16", "qf", "sf", "final"]
 }
