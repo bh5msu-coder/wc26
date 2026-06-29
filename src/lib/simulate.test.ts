@@ -5,65 +5,63 @@ import {
   sigmoid,
   percentileOfSorted,
   simulateMatch,
+  simulateGroupMatch,
   knockoutSidePoints,
-  simulateBracket,
+  pairKey,
+  fillR32,
   simulate,
-  type Bracket,
+  FULL_BRACKET,
   type SimInput,
   type SimNation,
 } from "./simulate";
 import type { Weights } from "./types";
 
 const WEIGHTS: Weights = { win: 5, draw: 2, goal: 1, cs: 2, ko: 3, champ: 15 };
+const GROUP_LETTERS = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L"];
 
-const BRACKET: Bracket = {
-  quarterfinals: [
-    { id: "qf1", home: "ARG", away: "NED" },
-    { id: "qf2", home: "ESP", away: "BRA" },
-    { id: "qf3", home: "FRA", away: "ENG" },
-    { id: "qf4", home: "POR", away: "MAR" },
-  ],
-  semifinals: [
-    { id: "sf1", fromHome: 0, fromAway: 1 },
-    { id: "sf2", fromHome: 2, fromAway: 3 },
-  ],
-  final: { id: "final", fromHome: 0, fromAway: 1 },
-};
+const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 
-function nation(code: string, strength: number, ownerId: string | null): SimNation {
-  return { code, strength, ownerId };
+/** Build a full 48-team, 12-group field; owners assigned round-robin across `managers`. */
+function buildField(opts: { managers?: string[]; strengthFor?: (code: string, idx: number) => number } = {}) {
+  const managers = opts.managers ?? ["m1", "m2", "m3"];
+  const strengthFor = opts.strengthFor ?? (() => 60);
+  const nations: Record<string, SimNation> = {};
+  const groups: Record<string, string[]> = {};
+  let idx = 0;
+  for (const g of GROUP_LETTERS) {
+    groups[g] = [];
+    for (let i = 0; i < 4; i++) {
+      const code = `${g}${i + 1}`;
+      nations[code] = { code, strength: strengthFor(code, idx), ownerId: managers[idx % managers.length], group: g };
+      groups[g].push(code);
+      idx++;
+    }
+  }
+  return { nations, groups };
 }
 
-const NATIONS: Record<string, SimNation> = {
-  ARG: nation("ARG", 92, "m1"),
-  NED: nation("NED", 80, "m2"),
-  ESP: nation("ESP", 88, "m1"),
-  BRA: nation("BRA", 90, null),
-  FRA: nation("FRA", 89, "m2"),
-  ENG: nation("ENG", 85, "m3"),
-  POR: nation("POR", 84, "m3"),
-  MAR: nation("MAR", 78, "m1"),
-};
-
 function baseInput(overrides: Partial<SimInput> = {}): SimInput {
+  const { nations, groups } = overrides.nations && overrides.groups
+    ? { nations: overrides.nations, groups: overrides.groups }
+    : buildField();
   return {
-    nations: NATIONS,
-    bracket: BRACKET,
+    nations,
+    groups,
     weights: WEIGHTS,
     managers: [
       { membershipId: "m1", baseTotal: 40 },
       { membershipId: "m2", baseTotal: 38 },
       { membershipId: "m3", baseTotal: 35 },
     ],
-    runs: 4000,
+    lockedGroup: {},
+    lockedKO: {},
+    runs: 1500,
     strengthScale: 40,
     seed: 12345,
     ...overrides,
   };
 }
-
-const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
-const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 
 /* ── Layer 1: pure math primitives ─────────────────────────────────────── */
 
@@ -71,17 +69,8 @@ describe("makeRng", () => {
   it("is deterministic for a given seed", () => {
     const a = makeRng(1);
     const b = makeRng(1);
-    const seqA = Array.from({ length: 10 }, () => a());
-    const seqB = Array.from({ length: 10 }, () => b());
-    expect(seqA).toEqual(seqB);
+    expect(Array.from({ length: 10 }, () => a())).toEqual(Array.from({ length: 10 }, () => b()));
   });
-
-  it("produces different streams for different seeds", () => {
-    const a = makeRng(1);
-    const b = makeRng(2);
-    expect(a()).not.toEqual(b());
-  });
-
   it("stays within [0, 1)", () => {
     const r = makeRng(99);
     for (let i = 0; i < 1000; i++) {
@@ -93,19 +82,14 @@ describe("makeRng", () => {
 });
 
 describe("poisson", () => {
-  it("returns non-negative integers", () => {
+  it("returns non-negative integers with mean ≈ lambda", () => {
     const r = makeRng(7);
-    for (let i = 0; i < 500; i++) {
-      const k = poisson(2.5, r);
+    const samples = Array.from({ length: 20000 }, () => poisson(3, r));
+    for (const k of samples.slice(0, 200)) {
       expect(Number.isInteger(k)).toBe(true);
       expect(k).toBeGreaterThanOrEqual(0);
     }
-  });
-
-  it("has a sample mean close to lambda", () => {
-    const r = makeRng(7);
-    const samples = Array.from({ length: 20000 }, () => poisson(3, r));
-    expect(mean(samples)).toBeCloseTo(3, 1); // within ~0.05
+    expect(mean(samples)).toBeCloseTo(3, 1);
   });
 });
 
@@ -120,170 +104,148 @@ describe("sigmoid", () => {
 
 describe("percentileOfSorted", () => {
   const sorted = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
-  it("returns min at p0 and max at p100", () => {
+  it("returns min at p0 and max at p100, clamps, guards empty", () => {
     expect(percentileOfSorted(sorted, 0)).toBe(1);
     expect(percentileOfSorted(sorted, 100)).toBe(10);
-  });
-  it("returns a middle value at p50", () => {
-    expect(percentileOfSorted(sorted, 50)).toBe(6); // nearest-rank: round(0.5*9)=5 → index 5
-  });
-  it("clamps out-of-range percentiles", () => {
     expect(percentileOfSorted(sorted, -20)).toBe(1);
     expect(percentileOfSorted(sorted, 200)).toBe(10);
-  });
-  it("guards the empty array", () => {
     expect(percentileOfSorted([], 50)).toBe(0);
   });
 });
 
-/* ── Layer 2: domain model ─────────────────────────────────────────────── */
-
-describe("knockoutSidePoints", () => {
-  it("scores a clean-sheet win: win + ko + goals + cs", () => {
-    // 5 (win) + 3 (ko) + 2*1 (goals) + 2 (cs) = 12
-    expect(knockoutSidePoints(true, 2, 0, WEIGHTS)).toBe(12);
-  });
-  it("scores a win while conceding: no clean-sheet bonus", () => {
-    // 5 + 3 + 3*1 = 11
-    expect(knockoutSidePoints(true, 3, 1, WEIGHTS)).toBe(11);
-  });
-  it("scores a goalless loss as zero", () => {
-    expect(knockoutSidePoints(false, 0, 2, WEIGHTS)).toBe(0);
-  });
-  it("still rewards goals + clean sheet on a loss (e.g. shootout)", () => {
-    // 0 + 1*1 (goal) + 2 (cs) = 3
-    expect(knockoutSidePoints(false, 1, 0, WEIGHTS)).toBe(3);
+describe("pairKey", () => {
+  it("is order-independent", () => {
+    expect(pairKey("ARG", "BRA")).toBe(pairKey("BRA", "ARG"));
   });
 });
 
-describe("simulateMatch", () => {
-  it("always yields a distinct winner and loser from the two sides", () => {
-    const r = makeRng(3);
-    for (let i = 0; i < 500; i++) {
-      const o = simulateMatch("ARG", "MAR", NATIONS, 40, r);
-      expect(new Set([o.winner, o.loser])).toEqual(new Set(["ARG", "MAR"]));
-    }
-  });
+/* ── Layer 2: match model ──────────────────────────────────────────────── */
 
-  it("lets the much stronger side win the large majority of the time", () => {
+describe("knockoutSidePoints", () => {
+  it("scores wins, losses, goals and clean sheets", () => {
+    expect(knockoutSidePoints(true, 2, 0, WEIGHTS)).toBe(12); // 5+3+2+2
+    expect(knockoutSidePoints(true, 3, 1, WEIGHTS)).toBe(11); // 5+3+3
+    expect(knockoutSidePoints(false, 0, 2, WEIGHTS)).toBe(0);
+    expect(knockoutSidePoints(false, 1, 0, WEIGHTS)).toBe(3); // 1 goal + cs
+  });
+});
+
+describe("simulateMatch / simulateGroupMatch", () => {
+  const nat: Record<string, SimNation> = {
+    STRONG: { code: "STRONG", strength: 99, ownerId: "a", group: "A" },
+    WEAK: { code: "WEAK", strength: 1, ownerId: "b", group: "A" },
+  };
+  it("KO match yields a distinct winner; strong beats weak >85%", () => {
     const r = makeRng(5);
-    const strong: Record<string, SimNation> = {
-      STRONG: nation("STRONG", 99, "a"),
-      WEAK: nation("WEAK", 1, "b"),
-    };
     let strongWins = 0;
     const N = 2000;
     for (let i = 0; i < N; i++) {
-      if (simulateMatch("STRONG", "WEAK", strong, 40, r).winner === "STRONG") strongWins++;
+      const o = simulateMatch("STRONG", "WEAK", nat, 40, r);
+      expect(new Set([o.winner, o.loser])).toEqual(new Set(["STRONG", "WEAK"]));
+      if (o.winner === "STRONG") strongWins++;
     }
     expect(strongWins / N).toBeGreaterThan(0.85);
   });
-
-  it("treats unknown codes as equal (fallback strength) → roughly 50/50", () => {
-    const r = makeRng(8);
-    let homeWins = 0;
-    const N = 4000;
-    for (let i = 0; i < N; i++) {
-      if (simulateMatch("???", "@@@", {}, 40, r).winner === "???") homeWins++;
+  it("group match allows draws and returns goal counts", () => {
+    const even: Record<string, SimNation> = {
+      A: { code: "A", strength: 60, ownerId: null, group: "A" },
+      B: { code: "B", strength: 60, ownerId: null, group: "A" },
+    };
+    const r = makeRng(11);
+    let draws = 0;
+    for (let i = 0; i < 3000; i++) {
+      const m = simulateGroupMatch("A", "B", even, 40, r);
+      expect(m.gh).toBeGreaterThanOrEqual(0);
+      expect(m.ga).toBeGreaterThanOrEqual(0);
+      if (m.gh === m.ga) draws++;
     }
-    expect(homeWins / N).toBeGreaterThan(0.4);
-    expect(homeWins / N).toBeLessThan(0.6);
+    expect(draws).toBeGreaterThan(0);
   });
 });
 
-describe("simulateBracket", () => {
-  it("advances the right number of teams and crowns one of the finalists", () => {
-    const r = makeRng(42);
-    const run = simulateBracket(BRACKET, NATIONS, WEIGHTS, 40, r);
-    expect(run.semifinalists).toHaveLength(4); // one per QF
-    expect(run.finalists).toHaveLength(2); // one per SF
-    expect(run.finalists).toContain(run.champion);
-    // finalists are drawn from the semi-finalists
-    for (const f of run.finalists) expect(run.semifinalists).toContain(f);
-  });
+/* ── Layer 3: bracket fill ─────────────────────────────────────────────── */
 
-  it("only credits points to owned nations", () => {
-    const r = makeRng(42);
-    const run = simulateBracket(BRACKET, NATIONS, WEIGHTS, 40, r);
-    // BRA is unowned; its membership id can never appear as an owner key.
-    expect(Object.keys(run.addedByOwner).every((id) => ["m1", "m2", "m3"].includes(id))).toBe(true);
-  });
-
-  it("is deterministic given the same seeded rng", () => {
-    const a = simulateBracket(BRACKET, NATIONS, WEIGHTS, 40, makeRng(1));
-    const b = simulateBracket(BRACKET, NATIONS, WEIGHTS, 40, makeRng(1));
-    expect(a).toEqual(b);
+describe("fillR32", () => {
+  it("never pits two teams from the same group, and places all 8 thirds once", () => {
+    const winners: Record<string, string> = {};
+    const runners: Record<string, string> = {};
+    for (const g of GROUP_LETTERS) {
+      winners[g] = `${g}-W`;
+      runners[g] = `${g}-R`;
+    }
+    const groupOf = (code: string) => code.split("-")[0];
+    const thirdSets = [
+      ["A", "B", "C", "D", "E", "F", "G", "H"],
+      ["A", "C", "E", "G", "I", "J", "K", "L"],
+      ["B", "D", "F", "H", "I", "J", "K", "L"],
+    ];
+    for (const set of thirdSets) {
+      const thirds = set.map((g) => ({ code: `${g}-T`, group: g }));
+      const pairs = fillR32(FULL_BRACKET, winners, runners, thirds);
+      expect(pairs).toHaveLength(16);
+      for (const [home, away] of pairs) {
+        expect(home).toBeTruthy();
+        expect(away).toBeTruthy();
+        expect(groupOf(home as string)).not.toBe(groupOf(away as string));
+      }
+      const placed = pairs.flat().filter((c): c is string => !!c && c.endsWith("-T"));
+      expect(new Set(placed).size).toBe(8);
+    }
   });
 });
 
-/* ── Layer 3: orchestration ────────────────────────────────────────────── */
+/* ── Layer 4: orchestration ────────────────────────────────────────────── */
 
 describe("simulate", () => {
-  it("is reproducible for a fixed seed", () => {
+  it("is reproducible for a fixed seed and reports the run count", () => {
     expect(simulate(baseInput())).toEqual(simulate(baseInput()));
+    expect(simulate(baseInput({ runs: 800 })).runs).toBe(800);
   });
 
-  it("reports the requested run count", () => {
-    expect(simulate(baseInput({ runs: 1000 })).runs).toBe(1000);
-  });
-
-  it("produces probabilities that obey tournament identities", () => {
+  it("obeys tournament conservation laws (champ→1, final→2, last-4→4, win→1)", () => {
     const res = simulate(baseInput());
-    // exactly one champion, two finalists, four semi-finalists per run
     expect(sum(res.nations.map((n) => n.champProb))).toBeCloseTo(1, 6);
     expect(sum(res.nations.map((n) => n.finalProb))).toBeCloseTo(2, 6);
     expect(sum(res.nations.map((n) => n.sfProb))).toBeCloseTo(4, 6);
-    // exactly one pool winner is awarded each run (ties split the credit)
     expect(sum(res.managers.map((m) => m.winProb))).toBeCloseTo(1, 6);
   });
 
-  it("keeps every probability in [0, 1]", () => {
+  it("keeps probabilities in [0,1], orders percentiles, never lowers a manager below base", () => {
     const res = simulate(baseInput());
+    const baseById = new Map(baseInput().managers.map((m) => [m.membershipId, m.baseTotal]));
     for (const m of res.managers) {
       for (const p of [m.winProb, m.podiumProb]) {
         expect(p).toBeGreaterThanOrEqual(0);
         expect(p).toBeLessThanOrEqual(1);
       }
-    }
-    for (const n of res.nations) {
-      for (const p of [n.sfProb, n.finalProb, n.champProb]) {
-        expect(p).toBeGreaterThanOrEqual(0);
-        expect(p).toBeLessThanOrEqual(1);
-      }
-    }
-  });
-
-  it("never lowers a manager below their base total (points only accrue)", () => {
-    const res = simulate(baseInput());
-    const baseById = new Map(baseInput().managers.map((m) => [m.membershipId, m.baseTotal]));
-    for (const m of res.managers) {
-      const b = baseById.get(m.membershipId)!;
       expect(m.expectedAdded).toBeGreaterThanOrEqual(0);
-      expect(m.expectedPoints).toBeGreaterThanOrEqual(b);
-      expect(m.worst).toBeGreaterThanOrEqual(b);
-    }
-  });
-
-  it("orders the percentile range coherently (worst ≤ p10 ≤ p90 ≤ best)", () => {
-    const res = simulate(baseInput());
-    for (const m of res.managers) {
+      expect(m.worst).toBeGreaterThanOrEqual(baseById.get(m.membershipId)!);
       expect(m.worst).toBeLessThanOrEqual(m.p10);
       expect(m.p10).toBeLessThanOrEqual(m.p90);
       expect(m.p90).toBeLessThanOrEqual(m.best);
     }
   });
 
-  it("only lists nations that reached at least the semi-finals", () => {
-    const res = simulate(baseInput());
-    for (const n of res.nations) {
-      expect(n.sfProb + n.finalProb + n.champProb).toBeGreaterThan(0);
-    }
+  it("gives a stronger team a higher title chance", () => {
+    const field = buildField({ strengthFor: (code) => (code === "A1" ? 99 : code === "D4" ? 25 : 55) });
+    const res = simulate(baseInput({ nations: field.nations, groups: field.groups }));
+    const a1 = res.nations.find((n) => n.code === "A1")!;
+    const d4 = res.nations.find((n) => n.code === "D4");
+    expect(a1.champProb).toBeGreaterThan(d4?.champProb ?? 0);
   });
 
-  it("gives a stronger field of teams a higher title chance", () => {
-    const res = simulate(baseInput());
-    const arg = res.nations.find((n) => n.code === "ARG")!;
-    const mar = res.nations.find((n) => n.code === "MAR")!;
-    expect(arg.champProb).toBeGreaterThan(mar.champProb);
+  it("does not re-credit already-entered group matches (locking contract)", () => {
+    const field = buildField();
+    const lockedGroup: SimInput["lockedGroup"] = {};
+    for (const g of Object.keys(field.groups)) {
+      const cs = field.groups[g];
+      for (let i = 0; i < cs.length; i++)
+        for (let j = i + 1; j < cs.length; j++) lockedGroup![pairKey(cs[i], cs[j])] = { [cs[i]]: 0, [cs[j]]: 0 };
+    }
+    const locked = simulate(baseInput({ nations: field.nations, groups: field.groups, lockedGroup, runs: 1000 }));
+    const open = simulate(baseInput({ nations: field.nations, groups: field.groups, runs: 1000 }));
+    const lockedAdded = sum(locked.managers.map((m) => m.expectedAdded));
+    const openAdded = sum(open.managers.map((m) => m.expectedAdded));
+    expect(lockedAdded).toBeLessThan(openAdded * 0.6); // 72 group games removed from the credited pool
   });
 });

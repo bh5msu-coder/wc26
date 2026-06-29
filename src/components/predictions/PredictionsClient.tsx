@@ -3,11 +3,11 @@
 import * as React from "react";
 import { Avatar, Card, Chip, Flag, SectionLabel } from "@/components/ui/primitives";
 import { Icon } from "@/components/ui/Icon";
-import { simulate, type Bracket, type SimInput } from "@/lib/simulate";
+import { simulate, type SimInput, type LockedGroup, type LockedKO } from "@/lib/simulate";
 import type { Weights } from "@/lib/types";
 
 export type PredManager = { membershipId: string; name: string; color: string; isYou: boolean; baseTotal: number };
-export type PredNation = { code: string; name: string; flag: string; strength: number; ownerId: string | null; fifaRank: number | null };
+export type PredNation = { code: string; name: string; flag: string; group: string; strength: number; ownerId: string | null; fifaRank: number | null };
 
 const RUN_OPTIONS = [2000, 10000, 50000];
 
@@ -37,11 +37,12 @@ function RangeBar({ worst, p10, exp, p90, best, lo, hi, color }: {
 }
 
 export function PredictionsClient({
-  managers, nations, bracket, weights, stageLabel,
+  managers, nations, lockedGroup, lockedKO, weights, stageLabel,
 }: {
   managers: PredManager[];
   nations: PredNation[];
-  bracket: Bracket;
+  lockedGroup: LockedGroup;
+  lockedKO: LockedKO;
   weights: Weights;
   stageLabel: string;
 }) {
@@ -51,17 +52,23 @@ export function PredictionsClient({
 
   const result = React.useMemo(() => {
     const nationMap: SimInput["nations"] = {};
-    for (const n of nations) nationMap[n.code] = { code: n.code, strength: n.strength, ownerId: n.ownerId };
+    const groups: SimInput["groups"] = {};
+    for (const n of nations) {
+      nationMap[n.code] = { code: n.code, strength: n.strength, ownerId: n.ownerId, group: n.group };
+      (groups[n.group] ??= []).push(n.code);
+    }
     return simulate({
       nations: nationMap,
-      bracket,
+      groups,
       weights,
       managers: managers.map((m) => ({ membershipId: m.membershipId, baseTotal: m.baseTotal })),
+      lockedGroup,
+      lockedKO,
       runs,
       strengthScale: scale,
       seed,
     });
-  }, [nations, bracket, weights, managers, runs, scale, seed]);
+  }, [nations, lockedGroup, lockedKO, weights, managers, runs, scale, seed]);
 
   const mById = new Map(managers.map((m) => [m.membershipId, m]));
   const nByCode = new Map(nations.map((n) => [n.code, n]));

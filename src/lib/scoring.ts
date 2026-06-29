@@ -18,7 +18,10 @@ export type PointParts = {
   champ: number;
 };
 
-export function pointParts(n: NationRecord, w: Weights): PointParts {
+/** The only fields scoring reads — so a Monte-Carlo tally can be scored without a full NationRecord. */
+export type Scorable = Pick<NationRecord, "W" | "D" | "GF" | "CS" | "KOW" | "champion">;
+
+export function pointParts(n: Scorable, w: Weights): PointParts {
   return {
     result: w.win * n.W + w.draw * n.D,
     goals: w.goal * n.GF,
@@ -28,7 +31,7 @@ export function pointParts(n: NationRecord, w: Weights): PointParts {
   };
 }
 
-export function points(n: NationRecord, w: Weights): number {
+export function points(n: Scorable, w: Weights): number {
   const p = pointParts(n, w);
   return p.result + p.goals + p.clean + p.ko + p.champ;
 }

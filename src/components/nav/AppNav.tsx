@@ -9,12 +9,12 @@ import { Avatar } from "@/components/ui/primitives";
 type NavItem = { seg: string; label: string; icon: IconName };
 const ITEMS: NavItem[] = [
   { seg: "", label: "Table", icon: "trophy" },
-  { seg: "draft", label: "Draft", icon: "swap" },
+  { seg: "predictions", label: "Odds", icon: "dice" },
+  { seg: "fixtures", label: "Fixtures", icon: "calendar" },
   { seg: "squad", label: "Squad", icon: "shield" },
   { seg: "teams", label: "Teams", icon: "users" },
-  { seg: "fixtures", label: "Fixtures", icon: "calendar" },
+  { seg: "draft", label: "Draft", icon: "swap" },
   { seg: "bracket", label: "Bracket", icon: "ko" },
-  { seg: "predictions", label: "Odds", icon: "dice" },
   { seg: "scoring", label: "Scoring", icon: "info" },
 ];
 
@@ -34,7 +34,7 @@ export function AppNav({
     return seg ? pathname.startsWith(href) : pathname === base;
   };
 
-  const PRIMARY_SEGS = ["", "fixtures", "draft", "squad"];
+  const PRIMARY_SEGS = ["", "predictions", "fixtures", "squad"];
   const primary = PRIMARY_SEGS.map((s) => ITEMS.find((i) => i.seg === s)!);
   const more = ITEMS.filter((i) => !PRIMARY_SEGS.includes(i.seg));
   const moreActive = more.some((i) => isActive(i.seg));

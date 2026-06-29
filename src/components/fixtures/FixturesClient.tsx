@@ -10,6 +10,47 @@ export type FxRow = {
 };
 type Nat = { code: string; flag: string; ownerId: string | null };
 
+const MS_PER_DAY = 86_400_000;
+const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+
+/** Best-effort midnight timestamp for a fixture day label ("Jun 11", "Today", …). null if unparseable. */
+function dayTimestamp(label: string, now: Date): number | null {
+  const todayStart = startOfDay(now);
+  const l = label.toLowerCase();
+  if (l.includes("today")) return todayStart;
+  if (l.includes("yesterday")) return todayStart - MS_PER_DAY;
+  if (l.includes("tomorrow")) return todayStart + MS_PER_DAY;
+  // "Jun 11", "June 11", "Jun. 11"
+  const m = label.match(/([A-Za-z]{3,9})\.?\s+(\d{1,2})/);
+  if (m) {
+    const parsed = new Date(`${m[1]} ${m[2]}, ${now.getFullYear()}`);
+    if (!Number.isNaN(parsed.getTime())) return startOfDay(parsed);
+  }
+  return null;
+}
+
+/**
+ * Group fixtures into day buckets (consecutive same-label rows, which `sort` keeps
+ * chronological), then order them most-recent-first: today, then past descending,
+ * then future ascending, with any undated/TBD buckets last.
+ */
+function orderFixtureDays(fixtures: FxRow[]): { label: string; rows: FxRow[] }[] {
+  const groups: { label: string; rows: FxRow[] }[] = [];
+  for (const fx of fixtures) {
+    const label = fx.whenLabel ?? "To be scheduled";
+    const last = groups[groups.length - 1];
+    if (last && last.label === label) last.rows.push(fx);
+    else groups.push({ label, rows: [fx] });
+  }
+  const now = new Date();
+  const todayStart = startOfDay(now);
+  const annotated = groups.map((g, origin) => ({ ...g, ts: dayTimestamp(g.label, now), origin }));
+  const pastOrToday = annotated.filter((g) => g.ts != null && g.ts <= todayStart).sort((a, b) => b.ts! - a.ts!);
+  const future = annotated.filter((g) => g.ts != null && g.ts > todayStart).sort((a, b) => a.ts! - b.ts!);
+  const undated = annotated.filter((g) => g.ts == null).sort((a, b) => a.origin - b.origin);
+  return [...pastOrToday, ...future, ...undated].map(({ label, rows }) => ({ label, rows }));
+}
+
 function Side({ n, won }: { n?: Nat; won?: boolean }) {
   return (
     <div className="flex items-center gap-2.5" style={{ opacity: won === false ? 0.5 : 1 }}>
@@ -57,14 +98,9 @@ export function FixturesClient({ fixtures, nations, poolName }: { fixtures: FxRo
   const isMine = (fx: FxRow) => !!(byCode.get(fx.homeCode)?.ownerId || byCode.get(fx.awayCode)?.ownerId);
   const shown = mine ? fixtures.filter(isMine) : fixtures;
 
-  // group by day label, preserving fixture order
-  const days: { label: string; rows: FxRow[] }[] = [];
-  for (const fx of shown) {
-    const label = fx.whenLabel ?? "To be scheduled";
-    const last = days[days.length - 1];
-    if (last && last.label === label) last.rows.push(fx);
-    else days.push({ label, rows: [fx] });
-  }
+  // Most-recent-first: today's matches at the top (played + still-to-come today),
+  // then yesterday, then older; upcoming future days sit at the very bottom.
+  const days = React.useMemo(() => orderFixtureDays(shown), [shown]);
 
   return (
     <div className="flex flex-col gap-6">
