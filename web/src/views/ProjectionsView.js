@@ -7,7 +7,7 @@ import { computeDerived, buildSimInput } from "../logic/selectors.js";
 export function renderProjections(ctx) {
   const root = el("div", {});
   const controls = el("div", { class: "card", style: { marginBottom: "12px" } });
-  const stamp = el("div", { class: "muted center", style: { fontSize: "12px", margin: "4px 0 10px" } }, "Not simulated yet — run the model.");
+  const stamp = el("div", { class: "muted center", attrs: { role: "status", "aria-live": "polite" }, style: { fontSize: "12px", margin: "4px 0 10px" } }, "Not simulated yet — run the model.");
   const results = el("div", { class: "stack" });
   root.append(
     el("div", { class: "viewhead" }, el("div", { class: "kicker" }, "Monte-Carlo"), el("h1", {}, "Projections")),

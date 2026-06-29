@@ -20,7 +20,8 @@ export function renderDraft(ctx) {
     const order = pool.draftOrder;
     const st = draftState(order, picks);
     const byCode = new Map(nations.map((n) => [n.code, n]));
-    const columns = [...players].sort((a, b) => order[a.id][0] - order[b.id][0]);
+    const firstPick = (id) => (order[id] && order[id][0] != null ? order[id][0] : Number.MAX_SAFE_INTEGER);
+    const columns = [...players].sort((a, b) => firstPick(a.id) - firstPick(b.id));
     const rounds = pool.meta.rounds;
 
     clear(body);
@@ -42,7 +43,8 @@ export function renderDraft(ctx) {
     columns.forEach((p) => grid.appendChild(el("div", { class: "colhead" }, avatar(p, 26), el("span", { class: "name", style: { color: p.id === youId ? "var(--coral)" : "var(--faint)" } }, p.name))));
     for (let r = 0; r < rounds; r++) {
       columns.forEach((p) => {
-        const pn = order[p.id][r];
+        const pn = order[p.id] ? order[p.id][r] : undefined;
+        if (pn == null) { grid.appendChild(el("div", { class: "draftcell empty" }, el("span", { class: "code", style: { opacity: .4 } }, "—"))); return; }
         const made = st.made.get(pn);
         const nat = made ? byCode.get(made.code) : null;
         const onClock = pn === st.onClock;
@@ -63,7 +65,8 @@ export function renderDraft(ctx) {
     // pick tool
     if (st.onClock) {
       const taken = new Set([...st.made.values()].map((m) => m.code));
-      const avail = nations.filter((n) => !taken.has(n.code)).sort((a, b) => priorStrength(b) - priorStrength(a));
+      const strengthByCode = new Map(nations.map((n) => [n.code, priorStrength(n)])); // compute once, not per comparison
+      const avail = nations.filter((n) => !taken.has(n.code)).sort((a, b) => strengthByCode.get(b.code) - strengthByCode.get(a.code));
       const mgr = players.find((p) => p.id === st.onClockManager);
       const panel = el("div", { style: { marginTop: "16px" } },
         el("div", { class: "daygroup" }, `Make pick ${st.onClock} · ${mgr.name} · best available`),
@@ -81,7 +84,11 @@ export function renderDraft(ctx) {
 
   function makePick(pickNumber, managerId, code) {
     const state = ctx.store.getState();
-    const picks = effectivePicks(state).filter((p) => p.pickNumber !== pickNumber);
+    const current = effectivePicks(state);
+    // Re-check against live state: a concurrent sync/pick may have taken this nation
+    // since the panel rendered. Drafting it again would give two managers one nation.
+    if (current.some((p) => p.code === code && p.pickNumber !== pickNumber)) return;
+    const picks = current.filter((p) => p.pickNumber !== pickNumber);
     picks.push({ pickNumber, round: roundOfPick(state.data.pool.draftOrder, pickNumber), managerId, code });
     picks.sort((a, b) => a.pickNumber - b.pickNumber);
     ctx.commitDraft(picks);

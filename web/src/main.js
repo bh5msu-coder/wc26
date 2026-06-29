@@ -154,12 +154,14 @@ function openIdentityPicker() {
 }
 
 // ── App shell ──
-const viewSlot = el("main", { id: "view", class: "shell" });
+const viewSlot = el("main", { id: "view", class: "shell", attrs: { tabindex: "-1" } });
+const skipLink = el("a", { class: "skip-link", attrs: { href: "#view" }, on: { click: (e) => { e.preventDefault(); viewSlot.focus(); viewSlot.scrollIntoView(); } } }, "Skip to content");
 const tabbar = el("nav", { class: "tabbar", attrs: { "aria-label": "Sections" } });
 const router = createRouter(onRoute);
 
 const app = document.getElementById("app");
 app.append(
+  skipLink,
   el("div", { class: "shell", style: { paddingBottom: 0 } },
     el("div", { class: "topbar" },
       el("div", { class: "brand" }, el("div", { class: "mark", html: 'WB<b>26</b>WC' }), el("div", { class: "sub" }, "World Cup 26")),
@@ -346,6 +348,7 @@ function openShare() {
     y += 132;
   });
   canvas.toBlob((blob) => {
+    if (!blob) { alert("Couldn't render the standings image on this device."); return; }
     const url = URL.createObjectURL(blob);
     const img = el("img", { attrs: { src: url, alt: "Standings", style: "width:100%;border-radius:16px;border:1px solid var(--line)" } });
     const dl = el("a", { class: "btn primary block", attrs: { href: url, download: "wb26wc-standings.png" }, style: { marginTop: "12px" } }, "Download image");
@@ -376,7 +379,7 @@ function syncSection(close) {
   if (pool?.poolId) {
     wrap.append(
       el("div", { class: "spread" }, el("span", { class: "muted", style: { fontSize: "12px" } }, "Pool"), el("b", { style: { fontFamily: "monospace" } }, pool.poolId)),
-      el("div", { class: "muted", style: { fontSize: "12px" } }, statusLabel(syncStatus)),
+      el("div", { class: "muted", attrs: { role: "status", "aria-live": "polite" }, style: { fontSize: "12px" } }, statusLabel(syncStatus)),
       el("button", { class: "btn ghost block", on: { click: () => copyText(pool.passcode ? `${pool.poolId} · ${pool.passcode}` : pool.poolId).catch(() => {}) } }, "Copy pool ID" + (pool.passcode ? " & passcode" : "")),
       el("button", { class: "btn ghost block", style: { color: "var(--coral-deep)" }, on: { click: async () => { try { const s = await ensureSync(); await s.leave(); } catch { /* ignore */ } store.setState({ syncPool: null }); save({ syncPool: null }); close(); } } }, "Leave pool"),
     );
@@ -482,6 +485,8 @@ if ("serviceWorker" in navigator) {
 // still reach Draft/Fixtures/Odds/etc. instead of falling back to the Table.
 function warmAllRoutes() {
   if (navigator.onLine === false) return;
+  const conn = navigator.connection;
+  if (conn && (conn.saveData || /(^|-)2g$/.test(conn.effectiveType || ""))) return; // respect data-saver / slow links
   Object.keys(LAZY).forEach(prefetchRoute);
 }
 if ("requestIdleCallback" in window) requestIdleCallback(warmAllRoutes, { timeout: 4000 });

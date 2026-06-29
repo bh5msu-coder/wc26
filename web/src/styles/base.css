@@ -11,6 +11,15 @@ body {
 button { font: inherit; color: inherit; cursor: pointer; border: none; background: none; }
 a { color: inherit; text-decoration: none; }
 :focus-visible { outline: 3px solid var(--coral); outline-offset: 2px; border-radius: 6px; }
+#view:focus { outline: none; }
+
+/* Skip-to-content: off-screen until keyboard-focused, then pinned top-centre. */
+.skip-link {
+  position: fixed; top: -60px; left: 50%; transform: translateX(-50%); z-index: 100;
+  background: var(--ink); color: var(--cream); padding: 10px 16px; border-radius: 0 0 12px 12px;
+  font-weight: 700; transition: top .15s ease;
+}
+.skip-link:focus { top: 0; }
 
 #app { min-height: 100%; }
 /* tournament ribbon pinned to the very top */

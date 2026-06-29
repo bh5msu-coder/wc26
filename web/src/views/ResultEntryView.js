@@ -20,10 +20,10 @@ export function openResultEntry(ctx, fixtureId) {
   let as = existing ? existing.as : 0;
   let shootoutWinner = existing ? existing.shootoutWinner || null : null;
 
-  const hsInput = numInput(hs, (v) => { hs = v; refresh(); });
-  const asInput = numInput(as, (v) => { as = v; refresh(); });
+  const hsInput = numInput(hs, (v) => { hs = v; refresh(); }, `${home.name} goals`);
+  const asInput = numInput(as, (v) => { as = v; refresh(); }, `${away.name} goals`);
   const shootRow = el("div", { class: "wrap", style: { marginTop: "6px", justifyContent: "center" } });
-  const errBox = el("div", {});
+  const errBox = el("div", { attrs: { role: "alert", "aria-live": "assertive" } });
   const preview = el("div", { class: "stack", style: { gap: "6px", marginTop: "8px" } });
   const saveBtn = el("button", { class: "btn primary block", on: { click: doSave } }, existing ? "Update result" : "Save result");
   const clearBtn = existing
@@ -78,6 +78,7 @@ export function openResultEntry(ctx, fixtureId) {
       const b = before.standings.find((r) => r.id === mid);
       const a = after.standings.find((r) => r.id === mid);
       const player = state.data.players.find((p) => p.id === mid);
+      if (!a || !b || !player) continue; // owner not in standings (e.g. stale/imported pick) — skip rather than crash
       const dPts = a.total - b.total;
       const dRank = b.rank - a.rank; // positive = climbed
       preview.appendChild(el("div", { class: "preview spread" },
@@ -106,12 +107,18 @@ export function openResultEntry(ctx, fixtureId) {
   }
 }
 
-function numInput(value, onChange) {
-  const input = el("input", { attrs: { type: "number", min: "0", inputmode: "numeric", "aria-label": "Goals" } });
+function numInput(value, onChange, label = "Goals") {
+  const input = el("input", { attrs: { type: "number", min: "0", inputmode: "numeric", "aria-label": label } });
   input.value = String(value);
   input.addEventListener("input", () => {
     const v = parseInt(input.value, 10);
+    // Empty/invalid is treated as 0, but only normalize the DOM once the field is left
+    // (on "change") so the user can clear-and-retype without it fighting them mid-edit.
     onChange(Number.isFinite(v) && v >= 0 ? v : 0);
+  });
+  input.addEventListener("change", () => {
+    const v = parseInt(input.value, 10);
+    input.value = String(Number.isFinite(v) && v >= 0 ? v : 0); // resync DOM ↔ model
   });
   return input;
 }

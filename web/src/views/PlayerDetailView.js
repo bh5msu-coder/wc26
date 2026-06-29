@@ -31,7 +31,7 @@ export function renderPlayerDetail(ctx) {
       el("div", { class: "daygroup" }, "Points by nation"),
       el("div", { class: "card tight" }, ...nations.map((n) => el("div", { style: { padding: "9px 0", borderBottom: "1px solid var(--line)" } },
         el("div", { class: "spread", style: { marginBottom: "5px" } },
-          el("div", { class: "row" }, flagImg(n, { size: 18 }), el("b", {}, n.name), n.champion ? pill("🏆", "soft") : (n.alive ? pill("alive", "done") : pill("out", "muted"))),
+          el("div", { class: "row" }, flagImg(n, { size: 18 }), el("b", {}, n.name), n.champion ? el("span", { class: "pill soft", attrs: { "aria-label": "Champion" } }, "🏆") : (n.alive ? pill("alive", "done") : pill("out", "muted"))),
           el("div", { class: "num", style: { fontSize: "16px" } }, n.points),
         ),
         bar(n.points / maxPts, player.color),
@@ -43,7 +43,7 @@ export function renderPlayerDetail(ctx) {
 
   function headToHead(state, d, player) {
     const others = state.data.players.filter((p) => p.id !== player.id);
-    const sel = el("select", { style: { padding: "8px", borderRadius: "10px", border: "1px solid var(--line-strong)", background: "var(--card)", fontWeight: 700 } },
+    const sel = el("select", { attrs: { "aria-label": "Compare against manager" }, style: { padding: "8px", borderRadius: "10px", border: "1px solid var(--line-strong)", background: "var(--card)", fontWeight: 700 } },
       ...others.map((p) => el("option", { attrs: { value: p.id } }, p.name)));
     const out = el("div", { style: { marginTop: "10px" } });
     function draw() {

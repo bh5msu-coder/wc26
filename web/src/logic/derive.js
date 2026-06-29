@@ -58,6 +58,7 @@ export function deriveNations(nations, schedule, results) {
   let koPlayed = false;
 
   for (const [fixtureId, score] of Object.entries(results || {})) {
+    if (!score || typeof score !== "object") continue; // corrupt/null entry (imported or hand-edited) — skip, don't crash
     const f = fixtureById.get(fixtureId);
     if (!f) continue;
     const st = STAGE[f.stage];

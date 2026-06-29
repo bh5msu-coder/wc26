@@ -4,7 +4,12 @@ export function createRouter(onChange) {
   function parse() {
     const raw = (location.hash || "#/table").replace(/^#\/?/, "");
     const [name = "table", ...rest] = raw.split("/");
-    return { name, params: rest, raw };
+    // Drop empty segments (trailing slash, '#//') and percent-decode each param so
+    // deep links and share codes with reserved chars resolve correctly.
+    const params = rest
+      .filter((s) => s !== "")
+      .map((s) => { try { return decodeURIComponent(s); } catch { return s; } });
+    return { name: name || "table", params, raw };
   }
   function emit() { onChange(parse()); }
   function start() {

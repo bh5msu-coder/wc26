@@ -21,6 +21,10 @@ const migrations = {
 
 /** Migrate + fill defaults for a parsed state blob (from storage OR an import). */
 function normalize(s) {
+  // A string/NaN/missing schemaVersion would skip every migration and stamp the blob
+  // as current — coerce to a sane integer floor first so the migration loop runs.
+  let v = Number(s.schemaVersion);
+  s = { ...s, schemaVersion: Number.isInteger(v) && v >= 1 ? v : 1 };
   while (s.schemaVersion < SCHEMA && migrations[s.schemaVersion]) s = migrations[s.schemaVersion](s);
   // Nested settings merge guarantees a non-null settings object even if the blob
   // carried `settings: null` or omitted keys — callers deref state.settings.* directly.

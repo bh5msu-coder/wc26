@@ -5,10 +5,10 @@ import { prefersReducedMotion } from "../core/format.js";
 export function histogram(values, { bins = 22 } = {}) {
   const wrap = el("div", { class: "hist" });
   if (!values || !values.length) return wrap;
-  const lo = values[0], hi = values[values.length - 1];
+  const lo = Math.min(...values), hi = Math.max(...values); // don't assume the caller pre-sorted
   const span = hi - lo || 1;
   const counts = new Array(bins).fill(0);
-  for (const v of values) counts[Math.min(bins - 1, Math.floor(((v - lo) / span) * bins))]++;
+  for (const v of values) counts[Math.max(0, Math.min(bins - 1, Math.floor(((v - lo) / span) * bins)))]++;
   const max = Math.max(...counts) || 1;
   for (const c of counts) wrap.appendChild(el("span", { style: { height: (c / max) * 100 + "%" }, attrs: { "aria-hidden": "true" } }));
   return wrap;

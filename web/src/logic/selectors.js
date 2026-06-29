@@ -12,7 +12,22 @@ export function effectivePicks(state) {
   return state.draftPicks && state.draftPicks.length ? state.draftPicks : state.data.seedPicks;
 }
 
+// Small reference-keyed LRU. computeDerived is invoked by every subscribed view on
+// each store change (most of which don't touch results/picks) and twice by the
+// result-entry preview (before/after), so caching on the inputs that actually matter
+// — results + draftPicks (data is static) — turns those repeats into no-ops.
+const _derivedCache = [];
 export function computeDerived(state) {
+  for (const e of _derivedCache) {
+    if (e.results === state.results && e.draftPicks === state.draftPicks && e.data === state.data) return e.val;
+  }
+  const val = computeDerivedUncached(state);
+  _derivedCache.unshift({ results: state.results, draftPicks: state.draftPicks, data: state.data, val });
+  if (_derivedCache.length > 4) _derivedCache.length = 4;
+  return val;
+}
+
+function computeDerivedUncached(state) {
   const { nations, players, pool, schedule } = state.data;
   const picks = effectivePicks(state);
   const weights = pool.weights;
