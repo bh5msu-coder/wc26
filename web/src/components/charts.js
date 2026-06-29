@@ -5,7 +5,10 @@ import { prefersReducedMotion } from "../core/format.js";
 export function histogram(values, { bins = 22 } = {}) {
   const wrap = el("div", { class: "hist" });
   if (!values || !values.length) return wrap;
-  const lo = Math.min(...values), hi = Math.max(...values); // don't assume the caller pre-sorted
+  // Single O(n) pass for the range — avoids spreading a large run-count array into
+  // Math.min/Math.max (which can throw RangeError past ~100k args at high run counts).
+  let lo = values[0], hi = values[0];
+  for (const v of values) { if (v < lo) lo = v; if (v > hi) hi = v; }
   const span = hi - lo || 1;
   const counts = new Array(bins).fill(0);
   for (const v of values) counts[Math.max(0, Math.min(bins - 1, Math.floor(((v - lo) / span) * bins)))]++;

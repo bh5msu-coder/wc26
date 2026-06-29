@@ -17,6 +17,12 @@
 // The simulator plays the REST of the tournament forward from those strengths: matches
 // already entered (passed in `locked`) are taken as fact and their points are assumed to
 // be in each manager's `baseTotal`; only UNPLAYED matches are simulated and credited.
+//
+// Group matches lock reliably (the 6 round-robin pairings are fixed). Knockout matches
+// lock by team-pair, so a locked KO result only applies in runs where the simulated
+// bracket reproduces that exact pairing — which it does once the group stage is complete
+// (the tables, and thus the qualifiers, become deterministic). Before then, lockedKO is
+// empty anyway, so the common pre-knockout case is exact; mid-knockout it is best-effort.
 
 import { points } from "./scoring.js";
 
@@ -170,9 +176,15 @@ function assignThirds(thirdSlotsGroups, thirds) {
     return false;
   };
   if (!place(0)) {
-    // No conflict-free assignment (extremely rare). Fall back to filling in order.
+    // No conflict-free assignment (extremely rare). Fall back to filling each slot with
+    // the next still-unused third, in order — guarantees no third is placed twice and
+    // never indexes past the array.
     let k = 0;
-    for (let s = 0; s < out.length; s++) { while (k < thirds.length && used[k]) k++; out[s] = thirds[k] ? thirds[k].code : null; used[k] = true; }
+    for (let s = 0; s < out.length; s++) {
+      while (k < thirds.length && used[k]) k++;
+      if (k >= thirds.length) break;
+      out[s] = thirds[k].code; used[k] = true;
+    }
   }
   return out;
 }
@@ -199,14 +211,18 @@ function creditKnockout(delta, winner, loser, gw, gl, isFinal) {
  * @returns { addedByOwner, reachedSf, reachedFinal, champion }  (champion = code)
  */
 export function simulateTournament(input, rnd) {
-  const { nations, groups, bracket, weights: w, lockedGroup, lockedKO, managers, scale } = input;
+  const { nations, groups, bracket, weights: w, lockedGroup, lockedKO, scale } = input;
+  // Hoisted once in simulate() — avoids re-keying the same maps on every one of the ~10k runs.
+  const codes = input.codes || Object.keys(nations);
+  const groupKeys = input.groupKeys || Object.keys(groups);
+  const ownedCodes = input.ownedCodes || codes.filter((c) => nations[c].ownerId);
 
   const delta = {};
-  for (const code of Object.keys(nations)) delta[code] = blankTally();
+  for (const code of codes) delta[code] = blankTally();
 
   // 1) Group stage → winners, runners-up, and the pool of third-placed teams.
   const winners = {}, runners = {}, thirdsPool = [];
-  for (const g of Object.keys(groups)) {
+  for (const g of groupKeys) {
     const ranked = simulateGroup(groups[g], nations, scale, lockedGroup, delta, rnd);
     winners[g] = ranked[0].code;
     runners[g] = ranked[1].code;
@@ -247,13 +263,11 @@ export function simulateTournament(input, rnd) {
   for (const c of finalists) reachedFinal[c] = 1;
   champion = playRound(pair(finalists), true)[0] ?? null;                      // 1 → champion
 
-  // 4) Sum credited nation points by owner.
+  // 4) Sum credited nation points by owner (only drafted nations can score for a manager).
   const addedByOwner = {};
-  for (const code of Object.keys(nations)) {
-    const owner = nations[code].ownerId;
-    if (!owner) continue;
+  for (const code of ownedCodes) {
     const pts = points(delta[code], w);
-    if (pts) addedByOwner[owner] = (addedByOwner[owner] ?? 0) + pts;
+    if (pts) addedByOwner[nations[code].ownerId] = (addedByOwner[nations[code].ownerId] ?? 0) + pts;
   }
   return { addedByOwner, reachedSf, reachedFinal, champion };
 }
@@ -271,7 +285,11 @@ export function simulate(input) {
   const runs = input.runs ?? DEFAULTS.runs;
   const scale = input.strengthScale ?? DEFAULTS.strengthScale;
   const rnd = input.seed != null ? makeRng(input.seed) : Math.random;
-  const sim = { ...input, scale };
+  // Key the nation/group maps once and reuse across every run (hot-loop allocation cut).
+  const codes = Object.keys(input.nations);
+  const groupKeys = Object.keys(input.groups);
+  const ownedCodes = codes.filter((c) => input.nations[c].ownerId);
+  const sim = { ...input, scale, codes, groupKeys, ownedCodes };
 
   const managerIds = input.managers.map((m) => m.membershipId);
   const base = {};
@@ -281,7 +299,7 @@ export function simulate(input) {
   for (const id of managerIds) { addedTotal[id] = 0; winCount[id] = 0; podiumCount[id] = 0; finalTotals[id] = []; }
 
   const reachedSf = {}, reachedFinal = {}, champ = {};
-  for (const c of Object.keys(input.nations)) { reachedSf[c] = 0; reachedFinal[c] = 0; champ[c] = 0; }
+  for (const c of codes) { reachedSf[c] = 0; reachedFinal[c] = 0; champ[c] = 0; }
 
   for (let r = 0; r < runs; r++) {
     const run = simulateTournament(sim, rnd);
@@ -324,7 +342,7 @@ export function simulate(input) {
     };
   });
 
-  const nationResults = Object.keys(input.nations)
+  const nationResults = codes
     .filter((c) => reachedSf[c] > 0 || reachedFinal[c] > 0 || champ[c] > 0)
     .map((c) => ({ code: c, sfProb: reachedSf[c] / runs, finalProb: reachedFinal[c] / runs, champProb: champ[c] / runs }));
 

@@ -6,6 +6,7 @@ import { points } from "./scoring.js";
 import { buildStandings, groupStageLeader } from "./standings.js";
 import { computePayouts } from "./payouts.js";
 import { draftState } from "./draftgen.js";
+import { pairKey } from "./simulate.js";
 
 /** Effective picks: user's live draft if present, else the seeded board. */
 export function effectivePicks(state) {
@@ -16,6 +17,10 @@ export function effectivePicks(state) {
 // each store change (most of which don't touch results/picks) and twice by the
 // result-entry preview (before/after), so caching on the inputs that actually matter
 // — results + draftPicks (data is static) — turns those repeats into no-ops.
+// INVARIANT: every writer must REPLACE state.results / state.draftPicks by reference
+// (setState with a fresh object), never mutate them in place — the cache keys on
+// identity, so an in-place mutation would return stale derived state. All current
+// writers (commitResults, commitDraft, importJSON, resetLocal, mergeShared) do this.
 const _derivedCache = [];
 export function computeDerived(state) {
   for (const e of _derivedCache) {
@@ -80,8 +85,8 @@ export function buildSimInput(state, derived, { runs, seed }) {
   const nations = {};
   const groups = {};
   for (const n of nationData) {
-    const rec = derived.byCode[n.code];
-    nations[n.code] = { code: n.code, strength: rec.strength, ownerId: owner[n.code] || null, group: n.group };
+    const rec = derived.byCode[n.code] || {};
+    nations[n.code] = { code: n.code, strength: rec.strength ?? 50, ownerId: owner[n.code] || null, group: n.group };
     (groups[n.group] = groups[n.group] || []).push(n.code);
   }
 
@@ -92,13 +97,13 @@ export function buildSimInput(state, derived, { runs, seed }) {
     const sc = state.results[f.id];
     if (!sc || f.home === "TBD" || f.away === "TBD") continue;
     if (!Number.isInteger(sc.hs) || !Number.isInteger(sc.as)) continue;
-    const key = f.home < f.away ? f.home + "|" + f.away : f.away + "|" + f.home;
+    const key = pairKey(f.home, f.away);
     if (f.stage === "Group") {
       lockedGroup[key] = { [f.home]: sc.hs, [f.away]: sc.as };
     } else {
       const side = enteredWinner(sc.hs, sc.as, sc.shootoutWinner);
-      const winner = side === "home" ? f.home : side === "away" ? f.away : f.home; // KO always resolves
-      lockedKO[key] = { winner, [f.home]: sc.hs, [f.away]: sc.as };
+      if (!side) continue; // a KO entered as a draw with no shootout winner is unresolved → let the sim play it
+      lockedKO[key] = { winner: side === "home" ? f.home : f.away, [f.home]: sc.hs, [f.away]: sc.as };
     }
   }
 
