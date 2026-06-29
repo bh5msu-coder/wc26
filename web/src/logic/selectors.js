@@ -6,13 +6,33 @@ import { points } from "./scoring.js";
 import { buildStandings, groupStageLeader } from "./standings.js";
 import { computePayouts } from "./payouts.js";
 import { draftState } from "./draftgen.js";
+import { pairKey } from "./simulate.js";
 
 /** Effective picks: user's live draft if present, else the seeded board. */
 export function effectivePicks(state) {
   return state.draftPicks && state.draftPicks.length ? state.draftPicks : state.data.seedPicks;
 }
 
+// Small reference-keyed LRU. computeDerived is invoked by every subscribed view on
+// each store change (most of which don't touch results/picks) and twice by the
+// result-entry preview (before/after), so caching on the inputs that actually matter
+// — results + draftPicks (data is static) — turns those repeats into no-ops.
+// INVARIANT: every writer must REPLACE state.results / state.draftPicks by reference
+// (setState with a fresh object), never mutate them in place — the cache keys on
+// identity, so an in-place mutation would return stale derived state. All current
+// writers (commitResults, commitDraft, importJSON, resetLocal, mergeShared) do this.
+const _derivedCache = [];
 export function computeDerived(state) {
+  for (const e of _derivedCache) {
+    if (e.results === state.results && e.draftPicks === state.draftPicks && e.data === state.data) return e.val;
+  }
+  const val = computeDerivedUncached(state);
+  _derivedCache.unshift({ results: state.results, draftPicks: state.draftPicks, data: state.data, val });
+  if (_derivedCache.length > 4) _derivedCache.length = 4;
+  return val;
+}
+
+function computeDerivedUncached(state) {
   const { nations, players, pool, schedule } = state.data;
   const picks = effectivePicks(state);
   const weights = pool.weights;
@@ -45,18 +65,58 @@ export function ownerByCode(picks) {
   return m;
 }
 
-/** Build the Monte-Carlo SimInput from live strengths + ownership + standings. */
+/** Winner side of an entered score ("home" | "away" | null for a genuine draw). */
+function enteredWinner(hs, as, shootoutWinner) {
+  if (hs > as) return "home";
+  if (as > hs) return "away";
+  return shootoutWinner === "home" || shootoutWinner === "away" ? shootoutWinner : null;
+}
+
+/**
+ * Build the Monte-Carlo SimInput from live strengths + ownership + standings.
+ * Matches already entered become "locked" so the simulator treats them as fact (and
+ * does NOT re-credit their points — those are already in each manager's baseTotal),
+ * simulating only the unplayed remainder of the tournament.
+ */
 export function buildSimInput(state, derived, { runs, seed }) {
+  const { nations: nationData, players, pool, schedule, bracket } = state.data;
   const owner = ownerByCode(derived.picks);
+
   const nations = {};
-  for (const [code, rec] of Object.entries(derived.byCode)) {
-    nations[code] = { code, strength: rec.strength, ownerId: owner[code] || null };
+  const groups = {};
+  for (const n of nationData) {
+    const rec = derived.byCode[n.code] || {};
+    nations[n.code] = { code: n.code, strength: rec.strength ?? 50, ownerId: owner[n.code] || null, group: n.group };
+    (groups[n.group] = groups[n.group] || []).push(n.code);
   }
-  const managers = state.data.players.map((p) => {
+
+  // Split entered results into already-played group vs knockout matches (keyed by the
+  // unordered pair so the simulator can look them up regardless of home/away order).
+  const lockedGroup = {}, lockedKO = {};
+  for (const f of schedule) {
+    const sc = state.results[f.id];
+    if (!sc || f.home === "TBD" || f.away === "TBD") continue;
+    if (!Number.isInteger(sc.hs) || !Number.isInteger(sc.as)) continue;
+    const key = pairKey(f.home, f.away);
+    if (f.stage === "Group") {
+      lockedGroup[key] = { [f.home]: sc.hs, [f.away]: sc.as };
+    } else {
+      const side = enteredWinner(sc.hs, sc.as, sc.shootoutWinner);
+      if (!side) continue; // a KO entered as a draw with no shootout winner is unresolved → let the sim play it
+      lockedKO[key] = { winner: side === "home" ? f.home : f.away, [f.home]: sc.hs, [f.away]: sc.as };
+    }
+  }
+
+  const managers = players.map((p) => {
     const row = derived.standings.find((r) => r.id === p.id);
     return { membershipId: p.id, baseTotal: row ? row.total : 0 };
   });
-  return { nations, bracket: state.data.bracket, weights: derived.weights, managers, runs, seed };
+
+  return {
+    nations, groups, bracket, weights: derived.weights, managers,
+    lockedGroup, lockedKO,
+    runs, seed, strengthScale: pool.sim?.strengthScale,
+  };
 }
 
 /** Fixtures whose kickoff day equals `now`'s day (in venue tz-agnostic UTC date). */

@@ -45,7 +45,7 @@ Authored, version-controlled JSON in `data/`:
 | File | Shape |
 |---|---|
 | `nations.json` | `[{code,name,flag,group,fifaRank,fifaPoints,confederation,titles,strengthAdj}]` (48) |
-| `players.json` | `[{id,name,color,isYou}]` (8) |
+| `players.json` | `[{id,name,color}]` (8) — "who am I" is the per-device `currentUserId`, not a data flag |
 | `pool.json` | `{meta, weights, draftOrder, economics:{entryFee,payoutSplit}, sim}` |
 | `draft.seed.json` | `{picks:[{pickNumber,round,managerId,code}]}` — the live board (35 made) |
 | `schedule.json` | `[{id,stage,group?,matchday?,home,away,kickoff(ISO),venueId,status}]` (104) |

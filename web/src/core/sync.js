@@ -37,6 +37,7 @@ function randId(n = 14) {
  */
 export function createSync({ getShared, applyShared, onStatus }) {
   let poolId = null, channel = null, lastUpdatedAt = null, pushTimer = null, queued = false, wired = false;
+  const mine = new Set(); // updated_at values WE wrote — used to ignore our own realtime echoes
   const set = (s) => onStatus && onStatus(s);
 
   async function create(passcode) {
@@ -72,11 +73,14 @@ export function createSync({ getShared, applyShared, onStatus }) {
       .channel("pool:" + poolId)
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: TABLE, filter: "id=eq." + poolId }, (payload) => {
         const row = payload.new;
-        if (row && row.updated_at && row.updated_at !== lastUpdatedAt) {
-          lastUpdatedAt = row.updated_at;
-          applyShared(row.shared, "merge");
-          set({ state: "synced", poolId, at: Date.now() });
-        }
+        if (!row || !row.updated_at) return;
+        // Ignore the echo of our OWN write even if another device's update interleaved
+        // and advanced lastUpdatedAt in between (a single == check would miss that case).
+        if (mine.has(row.updated_at)) { mine.delete(row.updated_at); return; }
+        if (row.updated_at === lastUpdatedAt) return;
+        lastUpdatedAt = row.updated_at;
+        applyShared(row.shared, "merge");
+        set({ state: "synced", poolId, at: Date.now() });
       })
       .subscribe();
     if (!wired) {
@@ -112,14 +116,22 @@ export function createSync({ getShared, applyShared, onStatus }) {
   async function flush() {
     if (!poolId || !queued) return;
     queued = false;
+    const prev = lastUpdatedAt;
+    const updated_at = new Date().toISOString();
+    // Claim our own version BEFORE the round-trip so subscribe() recognizes this write's
+    // realtime echo as ours and skips re-applying it (which would tear down the view
+    // mid-edit). Tracked in `mine` so the echo is ignored even if another device's update
+    // interleaves. Roll back on failure.
+    mine.add(updated_at);
+    lastUpdatedAt = updated_at;
     try {
       const c = await getClient();
-      const updated_at = new Date().toISOString();
       const { error } = await c.from(TABLE).update({ shared: getShared(), updated_at }).eq("id", poolId);
       if (error) throw new Error(error.message);
-      lastUpdatedAt = updated_at;
       set({ state: "synced", poolId, at: Date.now() });
     } catch {
+      mine.delete(updated_at);
+      lastUpdatedAt = prev; // un-claim so a later genuine update isn't mistaken for ours
       queued = true; // keep it queued; retry on next focus/online
       set({ state: "offline", poolId });
     }

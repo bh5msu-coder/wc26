@@ -23,6 +23,8 @@ export function renderTable(ctx) {
   const rowByMgr = new Map();
   let prevRank = new Map();
   let sawChampion = false;
+  // Nation colours are static data — build the lookup once, not on every store tick.
+  const colorsByCode = new Map(ctx.store.getState().data.nations.map((n) => [n.code, (n.colors && n.colors[0]) || "var(--line-strong)"]));
 
   function buildRow(player) {
     const row = el("div", { class: "standrow", attrs: { role: "listitem" }, dataset: { mgr: player.id }, style: { "--mgr": player.color } },
@@ -41,7 +43,6 @@ export function renderTable(ctx) {
   function update() {
     const state = ctx.store.getState();
     const d = computeDerived(state);
-    const colorsByCode = new Map(state.data.nations.map((n) => [n.code, (n.colors && n.colors[0]) || "var(--line-strong)"]));
     renderHero(state, d);
 
     // FLIP capture
@@ -96,7 +97,7 @@ export function renderTable(ctx) {
       hero.append(
         el("h2", {}, "Pot on the line"),
         el("div", { class: "spread", style: { marginTop: "8px" } },
-          el("div", {}, el("div", { class: "num numeral-xl" }, "$" + (state.data.pool.economics.entryFee * state.data.pool.meta.managerCount)), el("div", { style: { opacity: .7, fontSize: "12px" } }, "total pot · 8 managers")),
+          el("div", {}, el("div", { class: "num numeral-xl" }, "$" + (state.data.pool.economics.entryFee * state.data.pool.meta.managerCount)), el("div", { style: { opacity: .7, fontSize: "12px" } }, "total pot · " + state.data.pool.meta.managerCount + " managers")),
           el("div", { class: "center" }, el("div", { class: "num numeral-lg" }, d.standings[0]?.name || "—"), el("div", { style: { opacity: .7, fontSize: "12px" } }, "current leader")),
         ),
       );
@@ -107,7 +108,7 @@ export function renderTable(ctx) {
         const res = state.results[f.id];
         const h = byCode.get(f.home), a = byCode.get(f.away);
         const barFor = (n) => el("div", { class: "bar", style: { background: (n?.colors && n.colors[0]) || "rgba(255,255,255,.4)" } });
-        hero.appendChild(el("div", { class: "matchcard", attrs: { role: "button", tabindex: "0" }, on: { click: () => openResultEntry(ctx, f.id), keydown: (e) => { if (e.key === "Enter") openResultEntry(ctx, f.id); } } },
+        hero.appendChild(el("div", { class: "matchcard", attrs: { role: "button", tabindex: "0", "aria-label": `Enter result: ${f.home} vs ${f.away}` }, on: { click: () => openResultEntry(ctx, f.id), keydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openResultEntry(ctx, f.id); } } } },
           el("div", { class: "side" }, flagImg(h, { size: 26 }), el("span", { class: "code" }, f.home), barFor(h)),
           el("div", { class: "vs" },
             el("div", { class: "score" }, res ? `${res.hs}–${res.as}` : "vs"),

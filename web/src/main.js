@@ -39,7 +39,12 @@ const EAGER = { table: renderTable };
 const saved = load();
 
 // Apply the in-app "reduce motion" preference before first paint (independent of the OS setting).
-document.documentElement.dataset.motion = saved.settings?.reducedMotion === "reduced" ? "reduced" : "";
+const applyMotion = (settings) => { document.documentElement.dataset.motion = settings?.reducedMotion === "reduced" ? "reduced" : ""; };
+applyMotion(saved.settings);
+
+// A currentUserId is only meaningful if it's "" (spectator) or a real manager id on
+// THIS deployment. Anything else (e.g. an id from another roster's backup) → unset.
+const validIdentity = (id) => (id === "" || id == null ? id ?? null : players.some((p) => p.id === id) ? id : null);
 
 // The seeded board is authoritative. If a returning visitor has live draft picks
 // saved from an older seed version, drop them so everyone converges on the current
@@ -52,6 +57,7 @@ const store = createStore({
   data: { nations, players, pool, schedule, venues, bracket, seedPicks: draftSeed.picks },
   results: saved.results || {},
   draftPicks,
+  draftSeedVersion: SEED_VERSION, // travels with the shared slice so shared/synced drafts survive reload
   currentUserId: saved.currentUserId ?? null, // read before first paint → no wrong-user flash
   syncPool: saved.syncPool ?? null,
   settings: saved.settings,
@@ -62,15 +68,26 @@ const store = createStore({
 const SYNC_CONFIGURED = !!(import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_ANON_KEY);
 let sync = null;
 let syncStatus = { state: SYNC_CONFIGURED ? "disconnected" : "unavailable" };
+
+// Single chokepoint for applying an incoming shared slice — from Tier-B sync OR a
+// Tier-A share code. Re-renders the current view only when the shared data actually
+// changed (so a self-echo or a no-op pull doesn't tear down the view), and keeps the
+// scroll position when it does (live odds/results updating under the user's thumb).
+function applyIncoming(shared, mode) {
+  const before = sharedSlice(store.getState());
+  const merged = mergeShared(before, shared, mode);
+  store.setState(merged); save(merged);
+  const changed = JSON.stringify(before) !== JSON.stringify(sharedSlice(store.getState()));
+  if (changed) onRoute(router.current(), { keepScroll: true });
+  return changed;
+}
+
 async function ensureSync() {
   if (sync) return sync;
   const mod = await import("./core/sync.js");
   sync = mod.createSync({
     getShared: () => sharedSlice(store.getState()),
-    applyShared: (shared, mode) => {
-      const merged = mergeShared(sharedSlice(store.getState()), shared, mode);
-      store.setState(merged); save(merged); onRoute(router.current());
-    },
+    applyShared: (shared, mode) => applyIncoming(shared, mode),
     onStatus: (s) => { syncStatus = s; },
   });
   return sync;
@@ -102,11 +119,10 @@ function renderIdentityChip() {
     identityChip.append(el("span", { class: "iddot" }), el("span", { class: "idname" }, "Spectator"));
     identityChip.setAttribute("aria-label", "Spectator. Tap to pick who you are.");
   } else {
-    identityChip.classList.add("unset");
     identityChip.append(el("span", { class: "iddot" }), el("span", { class: "idname" }, "Who are you?"));
     identityChip.setAttribute("aria-label", "Tap to pick who you are.");
   }
-  identityChip.classList.toggle("unset", !p && id !== "");
+  identityChip.classList.toggle("unset", !p && id !== ""); // single source of truth for the unset style
 }
 
 function setIdentity(id) {
@@ -138,12 +154,14 @@ function openIdentityPicker() {
 }
 
 // ── App shell ──
-const viewSlot = el("main", { id: "view", class: "shell" });
+const viewSlot = el("main", { id: "view", class: "shell", attrs: { tabindex: "-1" } });
+const skipLink = el("a", { class: "skip-link", attrs: { href: "#view" }, on: { click: (e) => { e.preventDefault(); viewSlot.focus(); viewSlot.scrollIntoView(); } } }, "Skip to content");
 const tabbar = el("nav", { class: "tabbar", attrs: { "aria-label": "Sections" } });
 const router = createRouter(onRoute);
 
 const app = document.getElementById("app");
 app.append(
+  skipLink,
   el("div", { class: "shell", style: { paddingBottom: 0 } },
     el("div", { class: "topbar" },
       el("div", { class: "brand" }, el("div", { class: "mark", html: 'WB<b>26</b>WC' }), el("div", { class: "sub" }, "World Cup 26")),
@@ -176,13 +194,13 @@ function makeCtx(params) {
     onCleanup: (fn) => cleanups.push(fn),
     subscribe: (fn) => { const un = store.subscribe(() => fn()); cleanups.push(un); return un; },
     commitResults: (results) => { store.setState({ results }); save({ results }); sync?.push(); },
-    commitDraft: (draftPicks) => { store.setState({ draftPicks }); save({ draftPicks, draftSeedVersion: SEED_VERSION }); sync?.push(); },
+    commitDraft: (draftPicks) => { store.setState({ draftPicks, draftSeedVersion: SEED_VERSION }); save({ draftPicks, draftSeedVersion: SEED_VERSION }); sync?.push(); },
     persistSettings: (settings) => { store.setState({ settings }); save({ settings }); },
   };
 }
 
 let routeToken = 0;
-async function onRoute(route) {
+async function onRoute(route, { keepScroll = false } = {}) {
   let { name, params } = route;
   // Tier-A share import: opening #/join/<code> imports a shared snapshot, then
   // lands on the Table with a merge/replace confirm.
@@ -208,8 +226,9 @@ async function onRoute(route) {
 
   const node = render(makeCtx(params));
   if (token !== routeToken) return;
+  const y = window.scrollY;
   mount(node, viewSlot);
-  window.scrollTo(0, 0);
+  window.scrollTo(0, keepScroll ? y : 0);
 }
 
 function setActiveTab(name) {
@@ -270,7 +289,7 @@ function openSettings() {
     const on = store.getState().settings.reducedMotion !== "reduced";
     const next = { ...store.getState().settings, reducedMotion: on ? "reduced" : "auto" };
     store.setState({ settings: next }); save({ settings: next });
-    document.documentElement.dataset.motion = on ? "reduced" : "";
+    applyMotion(next);
     motionToggle.setAttribute("aria-checked", String(on));
     motionToggle.lastChild.textContent = on ? "On" : "Off";
   }
@@ -284,14 +303,23 @@ function openSettings() {
   function doImport(e) {
     const file = e.target.files[0]; if (!file) return;
     const r = new FileReader();
-    r.onload = () => { try { const next = importJSON(r.result); store.setState({ results: next.results, draftPicks: next.draftPicks, currentUserId: next.currentUserId ?? null, settings: next.settings }); document.documentElement.dataset.motion = next.settings?.reducedMotion === "reduced" ? "reduced" : ""; renderIdentityChip(); h.close(); onRoute(router.current()); } catch (err) { alert("Import failed: " + err.message); } };
+    r.onload = () => {
+      try {
+        const next = importJSON(r.result);
+        store.setState({
+          results: next.results, draftPicks: next.draftPicks, draftSeedVersion: next.draftSeedVersion,
+          currentUserId: validIdentity(next.currentUserId), settings: next.settings,
+        });
+        applyMotion(next.settings); renderIdentityChip(); h.close(); onRoute(router.current());
+      } catch (err) { alert("Import failed: " + err.message); }
+    };
     r.readAsText(file);
   }
   function doReset() {
     if (!confirm("Clear all entered results and draft edits on this device?")) return;
     const def = resetLocal();
-    store.setState({ results: def.results, draftPicks: def.draftPicks, currentUserId: def.currentUserId, settings: def.settings });
-    document.documentElement.dataset.motion = "";
+    store.setState({ results: def.results, draftPicks: def.draftPicks, draftSeedVersion: SEED_VERSION, currentUserId: def.currentUserId, settings: def.settings });
+    applyMotion(def.settings);
     renderIdentityChip();
     h.close(); onRoute(router.current());
     openIdentityPicker(); // reset clears identity → back to the picker
@@ -320,6 +348,7 @@ function openShare() {
     y += 132;
   });
   canvas.toBlob((blob) => {
+    if (!blob) { alert("Couldn't render the standings image on this device."); return; }
     const url = URL.createObjectURL(blob);
     const img = el("img", { attrs: { src: url, alt: "Standings", style: "width:100%;border-radius:16px;border:1px solid var(--line)" } });
     const dl = el("a", { class: "btn primary block", attrs: { href: url, download: "wb26wc-standings.png" }, style: { marginTop: "12px" } }, "Download image");
@@ -332,7 +361,12 @@ function statusLabel(s) {
   const at = s.at ? " · last synced " + new Date(s.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
   return ({ synced: "Synced", syncing: "Syncing…", offline: "Offline — will retry", disconnected: "Not connected", unavailable: "Not configured" }[s.state] || s.state) + (s.state === "synced" ? at : "");
 }
-function copyText(text) { (navigator.clipboard?.writeText(text) || Promise.reject()).catch(() => {}); }
+/** Copy to clipboard; resolves on success, rejects if unavailable. Callers decide on feedback. */
+function copyText(text) { return navigator.clipboard?.writeText(text) ?? Promise.reject(new Error("clipboard unavailable")); }
+/** Copy with transient "Copied!" button feedback. */
+function copyWithFeedback(text, btn, label) {
+  copyText(text).then(() => { btn.textContent = "Copied!"; setTimeout(() => { btn.textContent = label; }, 1200); }).catch(() => {});
+}
 
 function syncSection(close) {
   const wrap = el("div", { class: "stack" });
@@ -345,8 +379,8 @@ function syncSection(close) {
   if (pool?.poolId) {
     wrap.append(
       el("div", { class: "spread" }, el("span", { class: "muted", style: { fontSize: "12px" } }, "Pool"), el("b", { style: { fontFamily: "monospace" } }, pool.poolId)),
-      el("div", { class: "muted", style: { fontSize: "12px" } }, statusLabel(syncStatus)),
-      el("button", { class: "btn ghost block", on: { click: () => copyText(pool.passcode ? `${pool.poolId} · ${pool.passcode}` : pool.poolId) } }, "Copy pool ID" + (pool.passcode ? " & passcode" : "")),
+      el("div", { class: "muted", attrs: { role: "status", "aria-live": "polite" }, style: { fontSize: "12px" } }, statusLabel(syncStatus)),
+      el("button", { class: "btn ghost block", on: { click: () => copyText(pool.passcode ? `${pool.poolId} · ${pool.passcode}` : pool.poolId).catch(() => {}) } }, "Copy pool ID" + (pool.passcode ? " & passcode" : "")),
       el("button", { class: "btn ghost block", style: { color: "var(--coral-deep)" }, on: { click: async () => { try { const s = await ensureSync(); await s.leave(); } catch { /* ignore */ } store.setState({ syncPool: null }); save({ syncPool: null }); close(); } } }, "Leave pool"),
     );
     return wrap;
@@ -366,7 +400,7 @@ function syncSection(close) {
     field("Pool ID", joinId), field("Passcode", joinPass),
     el("button", { class: "btn ghost block", on: { click: async () => {
       const id = joinId.value.trim(); if (!id) return;
-      try { const s = await ensureSync(); await s.join(id, joinPass.value.trim() || null); connect(id, joinPass.value.trim() || null); close(); onRoute(router.current()); }
+      try { const s = await ensureSync(); await s.join(id, joinPass.value.trim() || null); connect(id, joinPass.value.trim() || null); s.push(); close(); onRoute(router.current()); }
       catch (e) { alert("Couldn’t join: " + e.message); }
     } } }, "Join pool"),
   );
@@ -382,11 +416,8 @@ async function openShareState() {
   const linkInput = el("input", { attrs: { readonly: "", value: link, "aria-label": "Share link" }, style: inputStyle() });
   const codeBox = el("textarea", { attrs: { readonly: "", rows: "3", "aria-label": "Share code" }, style: { ...inputStyle(), resize: "none", fontFamily: "monospace", fontSize: "11px" } });
   codeBox.value = code;
-  const copy = (text, btn, label) => {
-    (navigator.clipboard?.writeText(text) || Promise.reject()).then(() => { btn.textContent = "Copied!"; setTimeout(() => { btn.textContent = label; }, 1200); }).catch(() => {});
-  };
-  const linkBtn = el("button", { class: "btn primary block", on: { click: () => copy(link, linkBtn, "Copy share link") } }, "Copy share link");
-  const codeBtn = el("button", { class: "btn ghost block", on: { click: () => copy(code, codeBtn, "Copy code") } }, "Copy code");
+  const linkBtn = el("button", { class: "btn primary block", on: { click: () => copyWithFeedback(link, linkBtn, "Copy share link") } }, "Copy share link");
+  const codeBtn = el("button", { class: "btn ghost block", on: { click: () => copyWithFeedback(code, codeBtn, "Copy code") } }, "Copy code");
   openModal("Share results", el("div", { class: "stack" },
     el("div", { class: "muted", style: { fontSize: "13px", lineHeight: 1.4 } }, "Send this link to the group — opening it imports the current results & draft (with a merge/replace choice). No account needed. The shared snapshot never includes who you are."),
     field("Share link", linkInput), linkBtn,
@@ -410,9 +441,10 @@ async function handleJoin(code) {
   const nIn = Object.keys(incoming.results || {}).length;
   const nLocal = Object.keys(local.results || {}).length;
   const apply = (mode) => {
-    const merged = mergeShared(local, incoming, mode);
-    store.setState(merged); save(merged);
-    h.close(); onRoute(router.current());
+    const changed = applyIncoming(incoming, mode);
+    if (changed) sync?.push(); // propagate a code-import to the pool we're joined to
+    h.close();
+    if (!changed) onRoute(router.current()); // applyIncoming only re-renders on a change
   };
   const h = openModal("Import shared results", el("div", { class: "stack" },
     el("div", { class: "muted", style: { fontSize: "13px", lineHeight: 1.4 } },
@@ -434,11 +466,28 @@ router.start();
 // First run on this device: prompt for identity once (skippable via Spectator).
 if (store.getState().currentUserId === null) openIdentityPicker();
 
-// Reconnect to a previously-joined cloud pool (if sync is configured).
+// Reconnect to a previously-joined cloud pool (if sync is configured). Push once
+// after joining so any edits made on this device while offline (or before this
+// async reconnect resolved) are flushed to the pool instead of waiting for the next edit.
 if (SYNC_CONFIGURED && saved.syncPool?.poolId) {
-  ensureSync().then((s) => s.join(saved.syncPool.poolId, saved.syncPool.passcode).catch(() => {})).catch(() => {});
+  ensureSync()
+    .then((s) => s.join(saved.syncPool.poolId, saved.syncPool.passcode).then(() => s.push()).catch(() => {}))
+    .catch(() => {});
 }
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 }
+
+// Offline-completeness: the service worker can't precache Vite's hash-named route
+// chunks (their names aren't known until build), so it caches them on first fetch.
+// Warm every route once, when idle and online, so a user who later goes offline can
+// still reach Draft/Fixtures/Odds/etc. instead of falling back to the Table.
+function warmAllRoutes() {
+  if (navigator.onLine === false) return;
+  const conn = navigator.connection;
+  if (conn && (conn.saveData || /(^|-)2g$/.test(conn.effectiveType || ""))) return; // respect data-saver / slow links
+  Object.keys(LAZY).forEach(prefetchRoute);
+}
+if ("requestIdleCallback" in window) requestIdleCallback(warmAllRoutes, { timeout: 4000 });
+else window.addEventListener("load", () => setTimeout(warmAllRoutes, 2500));

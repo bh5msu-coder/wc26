@@ -19,13 +19,23 @@ const migrations = {
   1: (s) => ({ ...s, schemaVersion: 2, currentUserId: s.currentUserId ?? null }),
 };
 
+/** Migrate + fill defaults for a parsed state blob (from storage OR an import). */
+function normalize(s) {
+  // A string/NaN/missing schemaVersion would skip every migration and stamp the blob
+  // as current — coerce to a sane integer floor first so the migration loop runs.
+  let v = Number(s.schemaVersion);
+  s = { ...s, schemaVersion: Number.isInteger(v) && v >= 1 ? v : 1 };
+  while (s.schemaVersion < SCHEMA && migrations[s.schemaVersion]) s = migrations[s.schemaVersion](s);
+  // Nested settings merge guarantees a non-null settings object even if the blob
+  // carried `settings: null` or omitted keys — callers deref state.settings.* directly.
+  return { ...DEFAULTS(), ...s, schemaVersion: SCHEMA, settings: { ...DEFAULTS().settings, ...(s.settings || {}) } };
+}
+
 export function load() {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return DEFAULTS();
-    let s = JSON.parse(raw);
-    while (s.schemaVersion < SCHEMA && migrations[s.schemaVersion]) s = migrations[s.schemaVersion](s);
-    return { ...DEFAULTS(), ...s, settings: { ...DEFAULTS().settings, ...(s.settings || {}) } };
+    return normalize(JSON.parse(raw));
   } catch {
     return DEFAULTS();
   }
@@ -48,8 +58,10 @@ export function exportJSON() {
 
 export function importJSON(text) {
   const parsed = JSON.parse(text);
-  if (typeof parsed !== "object" || parsed == null) throw new Error("Not a valid backup file.");
-  const merged = { ...DEFAULTS(), ...parsed, schemaVersion: SCHEMA };
+  if (typeof parsed !== "object" || parsed == null || Array.isArray(parsed)) throw new Error("Not a valid backup file.");
+  // Same migration + settings-merge path as load(), so importing an older-schema or
+  // partial backup upgrades it instead of stamping a stale shape as the current version.
+  const merged = normalize(parsed);
   localStorage.setItem(KEY, JSON.stringify(merged));
   return merged;
 }

@@ -11,8 +11,10 @@ export function renderFixtures(ctx) {
   const list = el("div", {});
   // default to the current user's stake when they've picked an identity
   let filter = ctx.store.getState().currentUserId ? "mine" : "all";
-  const seg = el("div", { class: "seg", attrs: { role: "tablist" } },
-    ...FILTERS.map(([k, label]) => el("button", { attrs: { role: "tab", "aria-pressed": String(k === filter) }, on: { click: () => { filter = k; build(); } } }, label)),
+  // A toggle-button group (not a tablist — there are no tabpanels). aria-pressed is the
+  // correct state for toggle buttons; role=tab + aria-pressed was a contradictory pattern.
+  const seg = el("div", { class: "seg", attrs: { role: "group", "aria-label": "Filter fixtures" } },
+    ...FILTERS.map(([k, label]) => el("button", { attrs: { "aria-pressed": String(k === filter) }, on: { click: () => { filter = k; build(); } } }, label)),
   );
   root.append(
     el("div", { class: "viewhead" }, el("div", { class: "kicker" }, "Schedule"), el("h1", {}, "Fixtures")),
@@ -26,7 +28,8 @@ export function renderFixtures(ctx) {
     const byCode = new Map(nations.map((n) => [n.code, n]));
     const venueById = new Map(venues.map((v) => [v.id, v]));
     const owner = ownerByCode(effectivePicks(state));
-    const colorOf = (mid) => players.find((p) => p.id === mid)?.color;
+    const colorById = new Map(players.map((p) => [p.id, p.color]));
+    const colorOf = (mid) => colorById.get(mid);
     const me = state.currentUserId;
 
     [...seg.children].forEach((b, i) => b.setAttribute("aria-pressed", String(FILTERS[i][0] === filter)));
@@ -49,7 +52,7 @@ export function renderFixtures(ctx) {
       const clickable = h && a;
       const venue = venueById.get(f.venueId);
       const natdot = (n) => el("span", { class: "natdot", style: { background: natColors(n).a } });
-      list.appendChild(el("div", { class: "fxrow", attrs: clickable ? { role: "button", tabindex: "0" } : {}, on: clickable ? { click: () => openResultEntry(ctx, f.id), keydown: (e) => e.key === "Enter" && openResultEntry(ctx, f.id) } : {} },
+      list.appendChild(el("div", { class: "fxrow", attrs: clickable ? { role: "button", tabindex: "0", "aria-label": `Enter result: ${f.home} vs ${f.away}` } : {}, on: clickable ? { click: () => openResultEntry(ctx, f.id), keydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openResultEntry(ctx, f.id); } } } : {} },
         el("div", { class: "team" }, natdot(h), flagImg(h, { size: 18 }), el("b", {}, f.home)),
         el("div", { class: "sc" }, res ? `${res.hs}–${res.as}` : (f.group ? "Grp " + f.group : f.stage)),
         el("div", { class: "team away" }, el("b", {}, f.away), flagImg(a, { size: 18 }), natdot(a)),
