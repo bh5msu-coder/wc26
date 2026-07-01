@@ -10,6 +10,15 @@ export type FxRow = {
 };
 type Nat = { code: string; flag: string; ownerId: string | null };
 
+// whenLabel is stored as "<day> · <time>" in ET, e.g. "Jun 11 · 8:00 PM".
+// Seed/placeholder rows may carry only a day — fall back gracefully.
+function splitWhen(label: string | null): { day: string; time: string | null } {
+  if (!label) return { day: "To be scheduled", time: null };
+  const idx = label.indexOf(" · ");
+  if (idx === -1) return { day: label, time: null };
+  return { day: label.slice(0, idx), time: label.slice(idx + 3) };
+}
+
 const MS_PER_DAY = 86_400_000;
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 
@@ -30,14 +39,14 @@ function dayTimestamp(label: string, now: Date): number | null {
 }
 
 /**
- * Group fixtures into day buckets (consecutive same-label rows, which `sort` keeps
+ * Group fixtures into day buckets (consecutive same-day rows, which `sort` keeps
  * chronological), then order them most-recent-first: today, then past descending,
  * then future ascending, with any undated/TBD buckets last.
  */
 function orderFixtureDays(fixtures: FxRow[]): { label: string; rows: FxRow[] }[] {
   const groups: { label: string; rows: FxRow[] }[] = [];
   for (const fx of fixtures) {
-    const label = fx.whenLabel ?? "To be scheduled";
+    const label = splitWhen(fx.whenLabel).day;
     const last = groups[groups.length - 1];
     if (last && last.label === label) last.rows.push(fx);
     else groups.push({ label, rows: [fx] });
@@ -83,7 +92,7 @@ function Row({ fx, byCode }: { fx: FxRow; byCode: Map<string, Nat> }) {
         <div className="w-[60px] text-right">
           {fx.status === "live" && <Chip tone="live" style={{ fontSize: 10.5 }}><LiveDot /> {fx.minute ?? "LIVE"}</Chip>}
           {fx.status === "final" && <Chip tone="muted" style={{ fontSize: 10.5 }}>FT</Chip>}
-          {fx.status === "upcoming" && <div className="text-[11px] font-semibold" style={{ color: "var(--dim)" }}>{fx.whenLabel ?? "TBD"}</div>}
+          {fx.status === "upcoming" && <div className="text-[11px] font-semibold" style={{ color: "var(--dim)" }}>{splitWhen(fx.whenLabel).time ?? "TBD"}</div>}
           {fx.venue && <div className="mt-1 text-[10px]" style={{ color: "var(--faint)" }}>{fx.venue}</div>}
         </div>
       </div>
@@ -106,7 +115,7 @@ export function FixturesClient({ fixtures, nations, poolName }: { fixtures: FxRo
     <div className="flex flex-col gap-6">
       <div className="flex items-end justify-between gap-3">
         <div>
-          <div className="text-[11px] font-extrabold uppercase tracking-[0.22em]" style={{ color: "var(--faint)" }}>{fixtures.length} matches</div>
+          <div className="text-[11px] font-extrabold uppercase tracking-[0.22em]" style={{ color: "var(--faint)" }}>{fixtures.length} matches · times in ET</div>
           <h1 className="display" style={{ fontSize: 30 }}>Fixtures</h1>
         </div>
         <div className="flex gap-1 rounded-full p-1" style={{ background: "var(--surface)", border: "1px solid var(--line)" }}>

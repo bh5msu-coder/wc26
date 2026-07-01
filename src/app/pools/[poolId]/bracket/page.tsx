@@ -100,7 +100,7 @@ function MatchCard({ fx, nationByCode }: { fx: Fx; nationByCode: Map<string, Ros
       <div className="my-1 h-px" style={{ background: "var(--line)" }} />
       <Side n={nationByCode.get(fx.awayCode)} score={fx.as} won={awayWon} dim={final && !awayWon} />
       <div className="mt-1.5 text-[9.5px] font-bold uppercase tracking-wide" style={{ color: "var(--faint)" }}>
-        {fx.status === "live" ? "LIVE" : fx.status === "final" ? "FT" : fx.whenLabel ?? "TBD"}
+        {fx.status === "live" ? "LIVE" : fx.status === "final" ? "FT" : (fx.whenLabel?.split(" · ")[0] ?? "TBD")}
       </div>
     </Card>
   );
