@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Avatar, Card, Chip, Flag, SectionLabel } from "@/components/ui/primitives";
+import { Avatar, Card, Chip, Flag, SectionLabel, Segmented } from "@/components/ui/primitives";
 import { Icon } from "@/components/ui/Icon";
 import { simulate, type SimInput, type LockedGroup, type LockedKO } from "@/lib/simulate";
 import type { Weights } from "@/lib/types";
@@ -190,13 +190,12 @@ export function PredictionsClient({
 
             <div className="mt-3 flex items-center justify-between">
               <span className="text-[13px] font-semibold" style={{ color: "var(--dim)" }}>Runs</span>
-              <div className="flex gap-1 rounded-full p-1" style={{ background: "var(--surface-2)" }}>
-                {RUN_OPTIONS.map((r) => (
-                  <button key={r} onClick={() => setRuns(r)} className="rounded-full px-3 py-1 text-[12px] font-bold" style={{ background: runs === r ? "var(--accent)" : "transparent", color: runs === r ? "var(--accent-ink)" : "var(--dim)" }}>
-                    {r >= 1000 ? `${r / 1000}k` : r}
-                  </button>
-                ))}
-              </div>
+              <Segmented
+                label="Simulation runs"
+                options={RUN_OPTIONS.map((r) => ({ key: String(r), label: r >= 1000 ? `${r / 1000}k` : String(r) }))}
+                value={String(runs)}
+                onChange={(k) => setRuns(Number(k))}
+              />
             </div>
 
             <div className="mt-4">
@@ -206,6 +205,7 @@ export function PredictionsClient({
               </div>
               <input
                 type="range" min={20} max={70} step={2} value={scale}
+                aria-label="Upset factor"
                 onChange={(e) => setScale(Number(e.target.value))}
                 className="w-full accent-[var(--accent)]"
               />

@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Card, Chip, Flag, LiveDot, SectionLabel } from "@/components/ui/primitives";
+import { Card, Chip, Flag, LiveDot, SectionLabel, Segmented } from "@/components/ui/primitives";
 
 export type FxRow = {
   id: string; stage: string; homeCode: string; awayCode: string;
@@ -113,21 +113,17 @@ export function FixturesClient({ fixtures, nations, poolName }: { fixtures: FxRo
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-end justify-between gap-3">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <div className="text-[11px] font-extrabold uppercase tracking-[0.22em]" style={{ color: "var(--faint)" }}>{fixtures.length} matches · times in ET</div>
+          <div className="whitespace-nowrap text-[11px] font-extrabold uppercase tracking-[0.18em]" style={{ color: "var(--faint)" }}>{fixtures.length} matches · times in ET</div>
           <h1 className="display" style={{ fontSize: 30 }}>Fixtures</h1>
         </div>
-        <div className="flex gap-1 rounded-full p-1" style={{ background: "var(--surface)", border: "1px solid var(--line)" }}>
-          {([["all", "All"], ["mine", "My teams"]] as const).map(([k, label]) => {
-            const active = (k === "mine") === mine;
-            return (
-              <button key={k} onClick={() => setMine(k === "mine")} className="rounded-full px-3.5 py-1.5 text-[12px] font-bold" style={{ background: active ? "var(--accent)" : "transparent", color: active ? "var(--accent-ink)" : "var(--dim)" }}>
-                {label}
-              </button>
-            );
-          })}
-        </div>
+        <Segmented
+          label="Filter fixtures"
+          options={[{ key: "all", label: "All" }, { key: "mine", label: "My teams" }] as const}
+          value={mine ? "mine" : "all"}
+          onChange={(k) => setMine(k === "mine")}
+        />
       </div>
 
       {days.map((d) => (

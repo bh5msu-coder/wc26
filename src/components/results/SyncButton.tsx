@@ -36,7 +36,7 @@ export function SyncButton({ poolId }: { poolId: string }) {
           : <Icon name="swap" size={13} color="var(--dim)" />}
         {pending ? "Syncing…" : "Sync results"}
       </button>
-      {msg && <span className="text-[10.5px]" style={{ color: "var(--faint)" }}>{msg}</span>}
+      {msg && <span aria-live="polite" className="text-[10.5px]" style={{ color: "var(--faint)" }}>{msg}</span>}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Card, Chip, Flag, GroupChip, SectionLabel } from "@/components/ui/primitives";
+import { Card, Chip, Flag, GroupChip, SectionLabel, Segmented } from "@/components/ui/primitives";
 import { Icon } from "@/components/ui/Icon";
 
 export type TeamNation = {
@@ -135,13 +135,12 @@ export function TeamsClient({ nations }: { nations: TeamNation[] }) {
           <div className="text-[11px] font-extrabold uppercase tracking-[0.22em]" style={{ color: "var(--faint)" }}>The field · {nations.length} nations · {drafted} drafted</div>
           <h1 className="display" style={{ fontSize: 30 }}>Teams</h1>
         </div>
-        <div className="flex gap-1 rounded-full p-1" style={{ background: "var(--surface)", border: "1px solid var(--line)" }}>
-          {(["teams", "groups"] as const).map((v) => (
-            <button key={v} onClick={() => setView(v)} className="rounded-full px-4 py-1.5 text-[12px] font-bold capitalize" style={{ background: view === v ? "var(--accent)" : "transparent", color: view === v ? "var(--accent-ink)" : "var(--dim)" }}>
-              {v === "teams" ? "Directory" : "Groups"}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label="View"
+          options={[{ key: "teams", label: "Directory" }, { key: "groups", label: "Groups" }] as const}
+          value={view}
+          onChange={setView}
+        />
       </div>
 
       {view === "groups" ? (
@@ -162,19 +161,18 @@ export function TeamsClient({ nations }: { nations: TeamNation[] }) {
                 if (c !== "All" && count === 0) return null;
                 const active = conf === c;
                 return (
-                  <button key={c} onClick={() => setConf(c)} className="rounded-full px-3 py-1.5 text-[12px] font-bold" style={{ background: active ? "var(--accent)" : "var(--chip-bg)", color: active ? "var(--accent-ink)" : "var(--dim)", border: `1px solid ${active ? "transparent" : "var(--line)"}` }}>
+                  <button key={c} type="button" onClick={() => setConf(c)} aria-pressed={active} className="min-h-[32px] rounded-full px-3 py-1.5 text-[12px] font-bold transition-colors" style={{ background: active ? "var(--accent)" : "var(--chip-bg)", color: active ? "var(--accent-ink)" : "var(--dim)", border: `1px solid ${active ? "transparent" : "var(--line)"}` }}>
                     {c} <span style={{ opacity: 0.6 }}>{count}</span>
                   </button>
                 );
               })}
             </div>
-            <div className="flex gap-1 rounded-full p-1" style={{ background: "var(--surface)", border: "1px solid var(--line)" }}>
-              {(["rank", "strength", "group"] as const).map((s) => (
-                <button key={s} onClick={() => setSort(s)} className="rounded-full px-3 py-1.5 text-[12px] font-bold capitalize" style={{ background: sort === s ? "var(--accent)" : "transparent", color: sort === s ? "var(--accent-ink)" : "var(--dim)" }}>
-                  {s === "rank" ? "FIFA rank" : s}
-                </button>
-              ))}
-            </div>
+            <Segmented
+              label="Sort teams"
+              options={[{ key: "rank", label: "FIFA rank" }, { key: "strength", label: "Strength" }, { key: "group", label: "Group" }] as const}
+              value={sort}
+              onChange={setSort}
+            />
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
