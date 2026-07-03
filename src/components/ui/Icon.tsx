@@ -2,7 +2,7 @@ import * as React from "react";
 
 export type IconName =
   | "ball" | "shield" | "ko" | "trophy" | "bolt" | "flame" | "chevron"
-  | "chevronDown" | "arrowUp" | "trend" | "plus" | "check" | "clock"
+  | "chevronDown" | "arrowUp" | "trend" | "plus" | "minus" | "check" | "clock"
   | "users" | "grid" | "list" | "cards" | "calendar" | "info" | "close"
   | "whistle" | "swap" | "dice" | "logout" | "undo";
 
@@ -20,6 +20,8 @@ export function Icon({ name, size = 18, color = "currentColor", strokeWidth = 1.
     width: size, height: size, viewBox: "0 0 24 24", fill: "none",
     stroke: color, strokeWidth, strokeLinecap: "round" as const, strokeLinejoin: "round" as const,
     className,
+    // icons are always decorative here — adjacent text or aria-labels carry meaning
+    "aria-hidden": true, focusable: false,
   };
   switch (name) {
     case "ball":
@@ -44,6 +46,8 @@ export function Icon({ name, size = 18, color = "currentColor", strokeWidth = 1.
       return (<svg {...common}><path d="M3 17l6-6 4 4 8-8M21 7v5M21 7h-5" /></svg>);
     case "plus":
       return (<svg {...common}><path d="M12 5v14M5 12h14" /></svg>);
+    case "minus":
+      return (<svg {...common}><path d="M5 12h14" /></svg>);
     case "check":
       return (<svg {...common}><path d="M5 12l5 5L20 6" /></svg>);
     case "clock":

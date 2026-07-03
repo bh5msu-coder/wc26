@@ -28,8 +28,7 @@ export function LoginForm() {
     router.refresh();
   };
 
-  const field = "w-full rounded-[12px] px-4 py-3 text-[15px] outline-none";
-  const fieldStyle: React.CSSProperties = { background: "var(--surface-2)", border: "1px solid var(--line)", color: "var(--text)" };
+  const field = "field w-full rounded-[12px] px-4 py-3 text-[15px]";
 
   return (
     <div className="w-full max-w-[400px]">
@@ -46,10 +45,10 @@ export function LoginForm() {
       <form onSubmit={submit} className="mt-7 flex flex-col gap-3">
         <label className="flex flex-col gap-1.5">
           <span className="text-[12px] font-bold uppercase tracking-wide" style={{ color: "var(--faint)" }}>Email</span>
-          <input className={field} style={fieldStyle} type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" placeholder="you@wc26.app" required />
+          <input className={field} type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" inputMode="email" placeholder="you@wc26.app" required />
         </label>
 
-        {error && <div className="rounded-[10px] px-3.5 py-2.5 text-[13px] font-semibold" style={{ background: "rgba(255,92,114,0.14)", color: "var(--neg)" }}>{error}</div>}
+        {error && <div role="alert" className="rounded-[10px] px-3.5 py-2.5 text-[13px] font-semibold" style={{ background: "rgba(255,92,114,0.14)", color: "var(--neg)" }}>{error}</div>}
 
         <button type="submit" disabled={pending} className="mt-1 inline-flex items-center justify-center gap-2 rounded-[12px] py-3.5 text-[15px] font-extrabold disabled:opacity-50" style={{ background: "var(--accent)", color: "var(--accent-ink)" }}>
           {pending ? <span className="h-4 w-4 animate-spin-slow rounded-full" style={{ border: "2px solid rgba(10,14,21,0.3)", borderTopColor: "var(--accent-ink)" }} /> : <Icon name="bolt" size={16} color="var(--accent-ink)" />}

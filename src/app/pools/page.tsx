@@ -4,6 +4,7 @@ import { listPoolsForUser } from "@/server/pools";
 import { createPool, joinPool } from "@/server/pool-actions";
 import { Icon } from "@/components/ui/Icon";
 import { Card, Chip } from "@/components/ui/primitives";
+import { SubmitButton } from "@/components/ui/SubmitButton";
 
 export default async function PoolsPage() {
   const userId = await requireUserId();
@@ -34,7 +35,7 @@ export default async function PoolsPage() {
         )}
         {pools.map((p) => (
           <Link key={p.id} href={`/pools/${p.id}`}>
-            <Card style={{ padding: "16px 18px" }} className="flex items-center gap-4 transition-colors hover:border-[var(--line-strong)]">
+            <Card style={{ padding: "16px 18px" }} className="flex items-center gap-4 transition-colors hover:border-[color:var(--line-strong)] hover:bg-white/[0.02]">
               <div className="flex h-12 w-12 items-center justify-center rounded-[13px]" style={{ background: "var(--surface-2)", border: "1px solid var(--line)" }}>
                 <Icon name="trophy" size={22} color="var(--accent)" />
               </div>
@@ -53,19 +54,19 @@ export default async function PoolsPage() {
         <Card style={{ padding: 18 }}>
           <div className="mb-3 text-[13px] font-extrabold uppercase tracking-wide" style={{ color: "var(--faint)" }}>Create a pool</div>
           <form action={createPool} className="flex flex-col gap-2.5">
-            <input name="name" placeholder="Pool name" required className="rounded-[10px] px-3.5 py-2.5 text-[14px] outline-none" style={{ background: "var(--surface-2)", border: "1px solid var(--line)", color: "var(--text)" }} />
-            <button type="submit" className="inline-flex items-center justify-center gap-2 rounded-[10px] py-2.5 text-[14px] font-extrabold" style={{ background: "var(--accent)", color: "var(--accent-ink)" }}>
+            <input name="name" placeholder="Pool name" aria-label="Pool name" required className="field rounded-[10px] px-3.5 py-2.5 text-[14px]" />
+            <SubmitButton pendingLabel="Creating…" className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[10px] py-2.5 text-[14px] font-extrabold disabled:opacity-60" style={{ background: "var(--accent)", color: "var(--accent-ink)" }}>
               <Icon name="plus" size={15} color="var(--accent-ink)" /> Create
-            </button>
+            </SubmitButton>
           </form>
         </Card>
         <Card style={{ padding: 18 }}>
           <div className="mb-3 text-[13px] font-extrabold uppercase tracking-wide" style={{ color: "var(--faint)" }}>Join with a code</div>
           <form action={joinPool} className="flex flex-col gap-2.5">
-            <input name="inviteCode" placeholder="Invite code" required className="rounded-[10px] px-3.5 py-2.5 text-[14px] outline-none" style={{ background: "var(--surface-2)", border: "1px solid var(--line)", color: "var(--text)" }} />
-            <button type="submit" className="inline-flex items-center justify-center gap-2 rounded-[10px] py-2.5 text-[14px] font-bold" style={{ border: "1px solid var(--line)", color: "var(--text)" }}>
+            <input name="inviteCode" placeholder="Invite code" aria-label="Invite code" required className="field rounded-[10px] px-3.5 py-2.5 text-[14px]" />
+            <SubmitButton pendingLabel="Joining…" className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[10px] py-2.5 text-[14px] font-bold disabled:opacity-60" style={{ border: "1px solid var(--line)", color: "var(--text)" }}>
               <Icon name="users" size={15} color="var(--dim)" /> Join
-            </button>
+            </SubmitButton>
           </form>
         </Card>
       </div>

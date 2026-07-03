@@ -165,7 +165,15 @@ export async function syncResults(): Promise<SyncResult> {
     ...sorted.map((m, i) => {
       const st = STAGE[m.stage];
       const status = m.status === "FINISHED" ? "final" : m.status === "IN_PLAY" || m.status === "PAUSED" ? "live" : "upcoming";
-      const when = new Date(m.utcDate).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+      // Kickoff shown in US Eastern. "America/New_York" tracks EST/EDT automatically
+      // (the WC runs in Jun–Jul, i.e. EDT / UTC-4). Stored as "<day> · <time>", e.g.
+      // "Jun 11 · 8:00 PM"; the Fixtures view splits on " · " to group by day and show
+      // the start time per match. Pinning the zone also fixes late kickoffs that UTC
+      // formatting rolled onto the wrong calendar day.
+      const kickoff = new Date(m.utcDate);
+      const day = kickoff.toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" });
+      const time = kickoff.toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" });
+      const when = `${day} · ${time}`;
       return prisma.fixture.create({
         data: {
           id: String(m.id),

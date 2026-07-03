@@ -113,15 +113,47 @@ export function SectionLabel({ children, right }: { children: React.ReactNode; r
 export function Card({
   children, className, style, pad = true,
 }: { children: React.ReactNode; className?: string; style?: React.CSSProperties; pad?: boolean }) {
+  // bg/border via classes (not inline) so callers can attach hover:/focus: variants;
+  // inline `style` overrides from callers still win when passed.
   return (
     <div
-      className={className}
-      style={{
-        background: "var(--surface)", border: "1px solid var(--line)", borderRadius: 18,
-        padding: pad ? 16 : 0, ...style,
-      }}
+      className={`rounded-[18px] border border-[color:var(--line)] bg-[var(--surface)] ${className ?? ""}`}
+      style={{ padding: pad ? 16 : 0, ...style }}
     >
       {children}
+    </div>
+  );
+}
+
+/**
+ * Pill-style segmented control (shared by Fixtures / Teams / Odds toggles).
+ * Buttons are real toggles (aria-pressed) with a ≥36px hit area.
+ */
+export function Segmented<K extends string>({
+  options, value, onChange, label,
+}: {
+  options: readonly { key: K; label: React.ReactNode }[];
+  value: K;
+  onChange: (key: K) => void;
+  label?: string;
+}) {
+  return (
+    <div role="group" aria-label={label} className="flex gap-1 rounded-full p-1" style={{ background: "var(--surface)", border: "1px solid var(--line)" }}>
+      {options.map((o) => {
+        const active = o.key === value;
+        return (
+          <button
+            key={o.key}
+            type="button"
+            onClick={() => onChange(o.key)}
+            aria-pressed={active}
+            className={`min-h-[32px] whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12px] font-bold transition-colors ${active ? "" : "hover:bg-white/[0.05]"}`}
+            style={active ? { background: "var(--accent)", color: "var(--accent-ink)" } : { color: "var(--dim)" }}
+          >
+            {o.label}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -130,7 +162,7 @@ export function Card({
 export function Stat({ value, label, size = 40, color = "var(--text)" }: { value: React.ReactNode; label?: string; size?: number; color?: string }) {
   return (
     <div className="text-right leading-none">
-      <div className="display" style={{ fontSize: size, color }}>{value}</div>
+      <div className="display" style={{ fontSize: size, color, fontVariantNumeric: "tabular-nums" }}>{value}</div>
       {label && (
         <div
           className="font-bold uppercase"

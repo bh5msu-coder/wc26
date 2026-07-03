@@ -33,7 +33,7 @@ export function HeroCard({ pool, liveScore }: { pool: PoolView; liveScore?: stri
           </div>
         </div>
         <div className="text-right leading-none">
-          <div className="display" style={{ fontSize: 64 }}>{me.total}</div>
+          <div className="display" style={{ fontSize: 64, fontVariantNumeric: "tabular-nums" }}>{me.total}</div>
           <div className="mt-1 text-[11px] font-bold uppercase tracking-[0.1em]" style={{ color: "var(--faint)" }}>points</div>
         </div>
       </div>
