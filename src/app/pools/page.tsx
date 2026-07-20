@@ -35,7 +35,7 @@ export default async function PoolsPage() {
         )}
         {pools.map((p) => (
           <Link key={p.id} href={`/pools/${p.id}`}>
-            <Card style={{ padding: "16px 18px" }} className="flex items-center gap-4 transition-colors hover:border-[color:var(--line-strong)] hover:bg-white/[0.02]">
+            <Card style={{ padding: "16px 18px" }} className="flex items-center gap-4 transition-colors hover:border-[color:var(--line-strong)] hover:bg-[var(--surface-2)]">
               <div className="flex h-12 w-12 items-center justify-center rounded-[13px]" style={{ background: "var(--surface-2)", border: "1px solid var(--line)" }}>
                 <Icon name="trophy" size={22} color="var(--accent)" />
               </div>
